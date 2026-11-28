@@ -1,9 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { BiomarkerGaps } from "@/lib/api";
 
 interface Props {
   gaps: BiomarkerGaps;
+  /** Primary next-action CTA from ActionScorer (or local generate handler). */
+  ctaUrl?: string;
+  ctaLabel?: string;
+  onCta?: () => void;
+  ctaLoading?: boolean;
 }
 
 const domainColors: Record<string, string> = {
@@ -25,31 +31,53 @@ const domainColors: Record<string, string> = {
   specialty_functional: "bg-teal-100 text-teal-800",
 };
 
-export function GapSummaryCard({ gaps }: Props) {
+export function GapSummaryCard({ gaps, ctaUrl, ctaLabel, onCta, ctaLoading }: Props) {
   const coveragePct = gaps.tier1_coverage_pct;
   const coverageColor =
-    coveragePct >= 80 ? "text-green-600" :
-    coveragePct >= 50 ? "text-yellow-600" :
-    "text-red-600";
+    coveragePct >= 80 ? "text-[var(--accent)]" :
+    coveragePct >= 50 ? "text-amber-700" :
+    "text-[var(--danger)]";
 
   const barColor =
-    coveragePct >= 80 ? "bg-green-500" :
-    coveragePct >= 50 ? "bg-yellow-500" :
-    "bg-red-500";
+    coveragePct >= 80 ? "bg-[var(--accent)]" :
+    coveragePct >= 50 ? "bg-amber-500" :
+    "bg-[var(--danger)]";
+
+  const showCta = Boolean(ctaLabel && (ctaUrl || onCta));
 
   return (
     <div className="clinic-panel p-6 space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h3 className="text-base font-semibold text-[var(--ink)]">Biomarker Coverage</h3>
           <p className="text-sm text-[var(--ink-muted)] mt-0.5">
             {gaps.existing_marker_count} of {gaps.total_tier1_markers} baseline markers collected
           </p>
         </div>
-        <span className={`text-2xl font-bold ${coverageColor}`}>
-          {coveragePct}%
-        </span>
+        <div className="flex items-center gap-3">
+          <span className={`text-2xl font-bold ${coverageColor}`}>
+            {coveragePct}%
+          </span>
+          {showCta && ctaUrl && (
+            <Link
+              href={ctaUrl}
+              className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2 rounded-xl"
+            >
+              {ctaLabel}
+            </Link>
+          )}
+          {showCta && !ctaUrl && onCta && (
+            <button
+              type="button"
+              onClick={onCta}
+              disabled={ctaLoading}
+              className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2 rounded-xl disabled:opacity-50"
+            >
+              {ctaLoading ? "Working…" : ctaLabel}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Progress bar */}

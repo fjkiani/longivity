@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   patientsApi,
@@ -56,6 +56,19 @@ function activeCompoundsFromTimeline(
 
 type Tab = "overview" | "biomarkers" | "assessment" | "precision" | "trends" | "nof1" | "agent" | "nutrition";
 
+const DEEP_LINK_TABS: Tab[] = [
+  "assessment",
+  "precision",
+  "trends",
+  "nof1",
+  "agent",
+  "nutrition",
+];
+
+function isDeepLinkTab(value: string | null): value is Tab {
+  return value != null && (DEEP_LINK_TABS as string[]).includes(value);
+}
+
 const WEARABLE_PRESETS: Record<string, Record<string, number>> = {
   blank: {},
   athletic: { hrv_rmssd: 65, resting_hr: 52, vo2max: 48, sleep_score: 88, steps: 12000 },
@@ -90,8 +103,23 @@ function formatAny(v: unknown): string {
 }
 
 export default function PatientPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-screen clinic-shell items-center justify-center text-sm text-[var(--ink-muted)]">
+          Loading patient chart…
+        </div>
+      }
+    >
+      <PatientPageInner />
+    </Suspense>
+  );
+}
+
+function PatientPageInner() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [patient, setPatient] = useState<Patient | null>(null);
   const [panels, setPanels] = useState<Panel[]>([]);
@@ -105,6 +133,7 @@ export default function PatientPage() {
   const [nof1Compound, setNof1Compound] = useState("berberine");
   const [error, setError] = useState("");
   const [selectedPanelIdx, setSelectedPanelIdx] = useState(0);
+  const [panelDeleting, setPanelDeleting] = useState(false);
 
   // Multi-agent
   const [agentResult, setAgentResult] = useState<any>(null);
@@ -200,6 +229,35 @@ export default function PatientPage() {
     }
   }
 
+  async function deleteSelectedPanel() {
+    const panel = panels[selectedPanelIdx];
+    if (!panel) return;
+    const label = formatDate(panel.drawn_at);
+    if (
+      !window.confirm(
+        `Delete panel from ${label}? This removes the draw and its biomarker values from the chart.`
+      )
+    ) {
+      return;
+    }
+    setPanelDeleting(true);
+    setError("");
+    try {
+      await panelsApi.delete(id, panel.id);
+      const next = await panelsApi.list(id);
+      setPanels(next);
+      setSelectedPanelIdx(0);
+      setAssessment(null);
+      setLongitudinal(null);
+      setDeltaResult(null);
+      await refreshIntelligence();
+    } catch (e: any) {
+      setError(e?.message || "Failed to delete panel");
+    } finally {
+      setPanelDeleting(false);
+    }
+  }
+
   useEffect(() => {
     if (!isAuthenticated()) { router.replace("/demo-login"); return; }
     setError("");
@@ -220,6 +278,23 @@ export default function PatientPage() {
       .then(setIntelSnapshot)
       .catch(() => {/* non-blocking */});
   }, [id, router]);
+
+  // Deep-link tabs: ?tab=assessment|precision|trends|nof1|agent|nutrition
+  useEffect(() => {
+    if (loading) return;
+    const raw = searchParams.get("tab");
+    if (!isDeepLinkTab(raw)) return;
+    setTab(raw);
+    if (raw === "assessment") void loadAssessment();
+    if (raw === "trends") {
+      void loadLongitudinal();
+      if (panels.length >= 2) void loadLongitudinalDelta(panels);
+    }
+    if (raw === "nof1") {
+      void loadAssessment().then(() => loadNof1());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open matching tab when query or chart load settles
+  }, [searchParams, id, loading]);
 
   async function loadAssessment() {
     if (assessment) return assessment;
@@ -781,22 +856,34 @@ export default function PatientPage() {
                 />
               ) : (
                 <div className="clinic-panel">
-                  <div className="px-4 py-3 border-b border-[var(--border)] flex gap-2 overflow-x-auto">
-                    {panels.map((panel, i) => (
+                  <div className="px-4 py-3 border-b border-[var(--border)] flex items-center gap-2 flex-wrap">
+                    <div className="flex gap-2 overflow-x-auto flex-1 min-w-0">
+                      {panels.map((panel, i) => (
+                        <button
+                          key={panel.id}
+                          type="button"
+                          onClick={() => setSelectedPanelIdx(i)}
+                          className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                            i === selectedPanelIdx
+                              ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40"
+                              : "bg-[var(--muted)] text-[var(--ink-muted)] border-[var(--border)] hover:border-[var(--border-strong)]"
+                          }`}
+                        >
+                          {formatDate(panel.drawn_at)}
+                          <span className="ml-1 text-[var(--ink-muted)]">({panel.values.length})</span>
+                        </button>
+                      ))}
+                    </div>
+                    {selectedPanel && (
                       <button
-                        key={panel.id}
                         type="button"
-                        onClick={() => setSelectedPanelIdx(i)}
-                        className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                          i === selectedPanelIdx
-                            ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40"
-                            : "bg-[var(--muted)] text-[var(--ink-muted)] border-[var(--border)] hover:border-[var(--border-strong)]"
-                        }`}
+                        onClick={deleteSelectedPanel}
+                        disabled={panelDeleting}
+                        className="flex-shrink-0 text-xs font-semibold text-[var(--danger)] border border-[var(--danger)]/40 hover:bg-red-50 px-3 py-1.5 rounded-lg disabled:opacity-50"
                       >
-                        {formatDate(panel.drawn_at)}
-                        <span className="ml-1 text-[var(--ink-muted)]">({panel.values.length})</span>
+                        {panelDeleting ? "Deleting…" : "Delete Panel"}
                       </button>
-                    ))}
+                    )}
                   </div>
                   <BiomarkerTable values={selectedPanel?.values || []} />
                 </div>

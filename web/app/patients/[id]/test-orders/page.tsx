@@ -155,7 +155,18 @@ export default function TestOrdersPage() {
 
           {view === "overview" && (
             <div className="space-y-6">
-              {gaps && <GapSummaryCard gaps={gaps} />}
+              {gaps && (
+                <GapSummaryCard
+                  gaps={gaps}
+                  ctaLabel={
+                    gaps.missing_tier1.length > 0 || gaps.missing_panels_tier1.length > 0
+                      ? "Generate Order"
+                      : undefined
+                  }
+                  onCta={handleGenerate}
+                  ctaLoading={generating}
+                />
+              )}
 
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <StatCard label="Total Markers" value="315" sub="in registry" color="teal" />

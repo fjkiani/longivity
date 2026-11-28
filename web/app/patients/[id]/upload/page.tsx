@@ -2,7 +2,7 @@
 import { useState, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { panelsApi } from "@/lib/api";
+import { intelligenceApi, panelsApi } from "@/lib/api";
 import Sidebar from "@/components/Sidebar";
 
 type Mode = "pdf" | "sample";
@@ -91,6 +91,14 @@ export default function UploadPage() {
     }
   }
 
+  async function refreshIntelAfterPanel() {
+    try {
+      await intelligenceApi.getPatientIntelligence(id, true);
+    } catch {
+      /* non-blocking — CTA refreshes on patient chart */
+    }
+  }
+
   async function handleUpload() {
     if (!file) return;
     setUploading(true);
@@ -98,6 +106,7 @@ export default function UploadPage() {
     try {
       const res = await panelsApi.uploadPdf(id, file, drawnAt + "T00:00:00Z");
       setResult(res);
+      await refreshIntelAfterPanel();
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -130,6 +139,7 @@ export default function UploadPage() {
         values: res.values || preset.values,
         panel_id: res.id,
       });
+      await refreshIntelAfterPanel();
     } catch (e: any) {
       setError(e.message);
     } finally {
