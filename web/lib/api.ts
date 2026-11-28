@@ -66,6 +66,18 @@ export interface PatientCreate {
   notes?: string;
 }
 
+/** Matches PatientUpdate schema — all fields optional for PATCH. */
+export interface PatientUpdate {
+  first_name?: string | null;
+  last_name?: string | null;
+  date_of_birth?: string | null;
+  sex?: string | null;
+  mrn?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  notes?: string | null;
+}
+
 // ── Panels ────────────────────────────────────────────────────────────────────
 
 export interface PanelValue {
@@ -344,7 +356,7 @@ export const patientsApi = {
       body: JSON.stringify(data),
     }),
 
-  update: (id: string, data: Partial<PatientCreate>) =>
+  update: (id: string, data: PatientUpdate) =>
     request<Patient>(`/api/v1/patients/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -815,6 +827,44 @@ export interface LongevityFullAssessmentRequest {
   body_composition?: Record<string, unknown> | null;
 }
 
+/** Matches LongitudinalDeltaRequest — current/prior assessment-shaped payloads. */
+export interface LongitudinalDeltaRequest {
+  current: Record<string, unknown>;
+  prior: Record<string, unknown>;
+  higher_is_better?: string[] | null;
+}
+
+export interface BiomarkerDeltaRow {
+  biomarker: string;
+  prior_value: number;
+  current_value: number;
+  delta: number;
+  pct_change: number | null;
+  direction: "IMPROVING" | "WORSENING" | "STABLE" | string;
+}
+
+export interface LongitudinalDeltaResponse {
+  status?: string;
+  days_between_visits?: number | null;
+  trajectory?: string;
+  phenoage_delta?: {
+    prior: number;
+    current: number;
+    delta: number;
+    direction: string;
+    interpretation?: string;
+  } | null;
+  biomarker_deltas?: BiomarkerDeltaRow[];
+  summary?: {
+    total_biomarkers_compared?: number;
+    improving?: number;
+    worsening?: number;
+    stable?: number;
+  };
+  provenance?: string;
+  [key: string]: unknown;
+}
+
 export const precisionApi = {
   cardiovascularRisk: (body: CardiovascularRiskRequest) =>
     request<Record<string, any>>("/api/v1/longevity/cardiovascular_risk", {
@@ -836,6 +886,12 @@ export const precisionApi = {
 
   fullAssessment: (body: LongevityFullAssessmentRequest) =>
     request<Record<string, any>>("/api/v1/longevity/full_assessment", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  longitudinalDelta: (body: LongitudinalDeltaRequest) =>
+    request<LongitudinalDeltaResponse>("/api/v1/longevity/longitudinal_delta", {
       method: "POST",
       body: JSON.stringify(body),
     }),
