@@ -223,34 +223,43 @@ async def approve_test_order(
         age=age,
     )
 
-    # Persist approved order to database
-    try:
-        from ..db.models import TestOrder
-        from datetime import datetime
-        order_record = TestOrder(
-            patient_id=patient_id,
-            clinic_id=user.clinic_id,
-            status="approved",
-            order_data=agent_result,
-            approved_by=user.id,
-            approved_at=datetime.utcnow(),
-        )
-        db.add(order_record)
-        await db.commit()
-    except Exception as e:
-        logger.warning(f"Failed to persist approved test order: {e}")
-
     # Filter panels if clinician specified a subset
-    recommended = agent_result.get("recommended_panels", [])
+    recommended = list(agent_result.get("recommended_panels") or [])
+    requisition = dict(agent_result.get("requisition") or {})
     if body.panel_ids_to_include:
-        recommended = [p for p in recommended if p["panel_id"] in body.panel_ids_to_include]
+        include = set(body.panel_ids_to_include)
+        recommended = [p for p in recommended if p.get("panel_id") in include]
+        req_panels = [
+            p for p in (requisition.get("panels") or [])
+            if p.get("panel_id") in include
+        ]
+        requisition["panels"] = req_panels
+        if "line_items" in requisition and isinstance(requisition["line_items"], list):
+            requisition["line_items"] = [
+                li for li in requisition["line_items"]
+                if li.get("panel_id") in include
+            ]
+        requisition["total_panels"] = len(req_panels)
+        requisition["total_estimated_cost_usd"] = round(
+            sum(float(p.get("approximate_cost_usd") or 0) for p in recommended),
+            2,
+        )
+        requisition["fasting_required"] = any(
+            bool(p.get("fasting_required")) for p in recommended
+        )
+        specimen: set[str] = set()
+        for p in recommended:
+            for s in p.get("specimen_types") or []:
+                specimen.add(s)
+        if specimen:
+            requisition["specimen_requirements"] = sorted(specimen)
 
     order = TestOrder(
         patient_id=patient_id,
         status="approved",
         ordering_rationale=agent_result.get("ordering_rationale"),
         recommended_panels=recommended,
-        requisition=agent_result.get("requisition"),
+        requisition=requisition,
         summary=agent_result.get("summary"),
         approved_by=user.id,
         approved_at=datetime.now(timezone.utc),

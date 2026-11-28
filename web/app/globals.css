@@ -80,3 +80,49 @@ body {
   border: 1px solid var(--border);
   border-radius: 0.75rem;
 }
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .clinic-shell,
+  body,
+  html {
+    background: white !important;
+  }
+  .report-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .report-section {
+    break-inside: avoid;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .lab-requisition-print,
+  .lab-requisition-print *,
+  .report-sheet,
+  .report-sheet * {
+    visibility: visible !important;
+  }
+  .lab-requisition-print {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0.5in !important;
+  }
+  .report-sheet {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+  }
+}
