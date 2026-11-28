@@ -804,12 +804,15 @@ export interface LongevityFullAssessmentRequest {
   biomarkers?: Record<string, unknown>;
   age?: number | null;
   chronological_age?: number | null;
+  sex?: string | null;
   compound_queries?: string[] | null;
   patient_medications?: string[] | null;
   medications?: string[] | null;
   patient_id?: string | null;
   variants?: Record<string, unknown> | null;
   patient_genotype?: Record<string, unknown> | null;
+  /** DEXA keys: visceral_fat_cm2, appendicular_lean_mass_kg, height_m, body_fat_percent, bone_density_t_score */
+  body_composition?: Record<string, unknown> | null;
 }
 
 export const precisionApi = {
@@ -836,6 +839,50 @@ export const precisionApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+};
+
+// ── Research Copilot ──────────────────────────────────────────────────────────
+
+export interface ResearchQueryRequest {
+  query: string;
+  context?: Record<string, unknown>;
+  max_papers?: number;
+}
+
+export interface ResearchPaper {
+  pmid?: string;
+  title?: string;
+  year?: number | string | null;
+  study_type?: string;
+  journal?: string;
+  abstract?: string;
+}
+
+export interface ResearchQueryResponse {
+  query?: string;
+  synthesis?: string;
+  summary?: string;
+  papers?: ResearchPaper[];
+  evidence_tier?: string;
+  confidence?: number;
+  fallback?: boolean;
+  [key: string]: unknown;
+}
+
+export const researchApi = {
+  query: async (body: ResearchQueryRequest): Promise<ResearchQueryResponse> => {
+    const res = await fetch(`${getApiBase()}/api/v1/research-intelligence/research`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify({
+        query: body.query,
+        context: body.context,
+        max_papers: body.max_papers ?? 8,
+      }),
+    });
+    if (!res.ok) throw new Error(`Research query failed: ${res.status}`);
+    return res.json();
+  },
 };
 
 // ── Onboarding ────────────────────────────────────────────────────────────────

@@ -83,6 +83,14 @@ class LongevityFullAssessmentRequest(LongevityAssessmentLevel0Request):
     patient_id: Optional[str] = Field(default=None)
     variants: Optional[Dict[str, Any]] = Field(default=None)
     patient_genotype: Optional[Dict[str, Any]] = Field(default=None)
+    body_composition: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description=(
+            "DEXA / body composition: visceral_fat_cm2, appendicular_lean_mass_kg, "
+            "height_m, body_fat_percent, bone_density_t_score (aliases accepted)."
+        ),
+    )
+    sex: Optional[str] = Field(default=None, description="Patient sex for ALMI sarcopenia cutoffs")
 
 
 class CardiovascularRiskRequest(BaseModel):

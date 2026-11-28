@@ -283,6 +283,67 @@ export default function ClinicDashboardPage() {
     return Object.entries(counts);
   }, [stateDistribution, patients]);
 
+  function riskTierFromIntel(intel: IntelligenceResponse): string {
+    const accel = intel.biological_summary?.accel_tier;
+    if (accel) return accel;
+    const u = intel.urgency_score ?? 0;
+    if (u >= 0.7) return "HIGH";
+    if (u >= 0.4) return "MODERATE";
+    return "LOW";
+  }
+
+  function daysSinceLastDraw(intel: IntelligenceResponse): string {
+    const latest = intel.timeline_summary?.latest_panel_date;
+    if (latest) {
+      const ts = Date.parse(latest);
+      if (!Number.isNaN(ts)) {
+        return String(Math.max(0, Math.floor((Date.now() - ts) / 86400000)));
+      }
+    }
+    const days = intel.timeline_summary?.days_since_last_action;
+    return days != null ? String(days) : "";
+  }
+
+  function exportCohortCsv() {
+    const escape = (v: string) => {
+      if (/[",\n]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
+      return v;
+    };
+    const header = [
+      "name",
+      "id",
+      "state",
+      "risk_tier",
+      "urgency",
+      "days_since_last_draw",
+      "next_action",
+    ];
+    const rows = patients.map((intel) => {
+      const meta = patientMeta[intel.patient_id];
+      const name = meta?.name || intel.patient_id;
+      return [
+        name,
+        intel.patient_id,
+        intel.current_state || "",
+        riskTierFromIntel(intel),
+        String(Math.round((intel.urgency_score ?? 0) * 100)),
+        daysSinceLastDraw(intel),
+        intel.next_action?.label || "",
+      ].map((c) => escape(String(c)));
+    });
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `longivity-clinic-cohort-${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="flex h-screen clinic-shell flex-col">
       <DemoBanner />
@@ -298,6 +359,14 @@ export default function ClinicDashboardPage() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={exportCohortCsv}
+                  disabled={patients.length === 0}
+                  className="px-3 py-1.5 rounded-md text-sm font-medium border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:bg-[var(--muted)] disabled:opacity-50"
+                >
+                  Export Cohort CSV
+                </button>
                 <button
                   onClick={() => setViewAndSave("worklist")}
                   className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
