@@ -65,9 +65,13 @@ export function evidenceTierColor(tier: string): string {
   }
 }
 
-export function markerStatus(value: number, refLow: number | null, refHigh: number | null): "low" | "normal" | "high" | "unknown" {
+export function markerStatus(
+  value: number,
+  refLow: number | null,
+  refHigh: number | null
+): "low" | "optimal" | "high" | "unknown" {
   if (refLow === null && refHigh === null) return "unknown";
   if (refLow !== null && value < refLow) return "low";
   if (refHigh !== null && value > refHigh) return "high";
-  return "normal";
+  return "optimal";
 }

@@ -263,34 +263,38 @@ export default function ClinicDashboardPage() {
   }, [stateFilter, minUrgency]);
 
   async function resetDemoData() {
-    const envKey =
-      (typeof process !== "undefined" && process.env.NEXT_PUBLIC_DEMO_RESET_KEY) || "";
-    let key = (envKey || "").trim();
-    if (!key) {
-      const prompted = window.prompt(
-        "Enter demo reset key (not stored in git — session only):"
-      );
-      if (prompted == null) return;
-      key = prompted.trim();
-    }
-    if (!key) {
-      setResetMessage("Reset cancelled — key required.");
-      return;
-    }
     if (!window.confirm("Reset all demo patients and reseed clinic intelligence?")) {
       return;
     }
     setResetLoading(true);
     setResetMessage(null);
     try {
-      const result = await demoApi.reset(key);
+      // demoApi resolves NEXT_PUBLIC_DEMO_RESET_KEY → sessionStorage → one-shot prompt
+      const result = await demoApi.reset();
       setResetMessage(
         result.message ||
           `Demo reset complete${result.patient_count != null ? ` · ${result.patient_count} patients` : ""}.`
       );
       await load();
     } catch (e: unknown) {
-      setResetMessage(e instanceof Error ? e.message : "Demo reset failed");
+      const msg = e instanceof Error ? e.message : "Demo reset failed";
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes("401") ||
+        lower.includes("403") ||
+        lower.includes("key missing") ||
+        lower.includes("incorrect") ||
+        lower.includes("unauthorized") ||
+        lower.includes("forbidden")
+      ) {
+        setResetMessage(
+          "Demo reset key missing or incorrect. Set NEXT_PUBLIC_DEMO_RESET_KEY or re-enter the clinic reset key."
+        );
+      } else if (lower.includes("cancelled")) {
+        setResetMessage("Reset cancelled — key required.");
+      } else {
+        setResetMessage(msg);
+      }
     } finally {
       setResetLoading(false);
     }

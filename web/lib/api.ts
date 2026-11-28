@@ -387,6 +387,11 @@ export const panelsApi = {
       body: JSON.stringify(data),
     }),
 
+  delete: (patientId: string, panelId: string) =>
+    request<void>(`/api/v1/patients/${patientId}/panels/${panelId}`, {
+      method: "DELETE",
+    }),
+
   uploadPdf: async (patientId: string, file: File, drawnAt?: string) => {
     const token = getToken();
     const formData = new FormData();
@@ -712,6 +717,8 @@ export interface DemoResetResult {
   email?: string;
 }
 
+const DEMO_RESET_SESSION_KEY = "longivity_demo_reset_key";
+
 export const demoApi = {
   getStatus: async (): Promise<DemoStatus> => {
     const res = await fetch(`${getApiBase()}/api/v1/demo/status`);
@@ -720,12 +727,39 @@ export const demoApi = {
   },
 
   /**
-   * Reset demo fixtures. Key from NEXT_PUBLIC_DEMO_RESET_KEY or caller prompt —
-   * never commit secrets; header only.
+   * Reset demo fixtures.
+   * Key resolution: explicit arg → NEXT_PUBLIC_DEMO_RESET_KEY → sessionStorage →
+   * one-shot prompt (stored in sessionStorage). Never commit secrets; header only.
    */
-  reset: async (resetKey: string): Promise<DemoResetResult> => {
-    const key = (resetKey || "").trim();
+  reset: async (resetKey?: string): Promise<DemoResetResult> => {
+    let key = (resetKey || "").trim();
+    if (!key) {
+      key = (
+        (typeof process !== "undefined" && process.env.NEXT_PUBLIC_DEMO_RESET_KEY) ||
+        ""
+      ).trim();
+    }
+    if (!key && typeof sessionStorage !== "undefined") {
+      key = (sessionStorage.getItem(DEMO_RESET_SESSION_KEY) || "").trim();
+    }
+    if (!key && typeof window !== "undefined") {
+      const prompted = window.prompt(
+        "Enter demo reset key (stored for this browser session only — not in git):"
+      );
+      if (prompted == null) {
+        throw new Error("Demo reset cancelled — key required.");
+      }
+      key = prompted.trim();
+      if (key) {
+        try {
+          sessionStorage.setItem(DEMO_RESET_SESSION_KEY, key);
+        } catch {
+          /* private mode / quota — continue with in-memory key */
+        }
+      }
+    }
     if (!key) throw new Error("Demo reset key required");
+
     const res = await fetch(`${getApiBase()}/api/v1/demo/reset`, {
       method: "POST",
       headers: {
@@ -734,8 +768,21 @@ export const demoApi = {
       },
     });
     if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
+        if (typeof sessionStorage !== "undefined") {
+          try {
+            sessionStorage.removeItem(DEMO_RESET_SESSION_KEY);
+          } catch {
+            /* ignore */
+          }
+        }
+        throw new Error(
+          "Demo reset key missing or incorrect. Set NEXT_PUBLIC_DEMO_RESET_KEY or enter the clinic reset key."
+        );
+      }
       const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || `Demo reset failed: ${res.status}`);
+      const detail = err.detail || `Demo reset failed: ${res.status}`;
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
     }
     return res.json();
   },
