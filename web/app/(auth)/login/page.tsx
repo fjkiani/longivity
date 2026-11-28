@@ -45,7 +45,12 @@ export default function LoginPage() {
         router.push("/dashboard");
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      const msg = err instanceof Error ? err.message : "Something went wrong";
+      if (/401|unauthorized/i.test(msg)) {
+        setError(`${msg} — for the seeded clinic, use demo login.`);
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }

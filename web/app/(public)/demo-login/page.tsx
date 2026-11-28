@@ -42,9 +42,13 @@ export default function DemoLoginPage() {
       router.push("/dashboard");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Login failed";
-      if (msg.includes("401") || msg.includes("Unauthorized") || msg.toLowerCase().includes("not yet seeded")) {
+      if (
+        msg.includes("401") ||
+        msg.includes("Unauthorized") ||
+        msg.toLowerCase().includes("not yet seeded")
+      ) {
         setError(
-          "Demo backend not ready or SQLite recycled after idle. Wait for Render wake, then retry — auto-seed should recreate demo@longivity.ai."
+          "Demo clinic not ready (unauthorized / unseeded / recycled after idle). Stay on /demo-login, wait for Render wake + auto-seed, then retry."
         );
       } else setError(msg);
     } finally {

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { PatientTimeline as PatientTimelineType, intelligenceApi } from "@/lib/api";
+import ClinicMessage from "@/components/ClinicMessage";
 
 const EVENT_ICONS: Record<string, string> = {
   panel_uploaded: "📋",
@@ -46,25 +47,20 @@ export default function PatientTimeline({ patientId }: Props) {
 
   if (loading) {
     return (
-      <div className="text-sm text-gray-400 py-6 text-center">
-        Loading timeline…
-      </div>
+      <ClinicMessage loading title="Loading timeline…" body="Fetching clinical events for this chart." />
     );
   }
 
   if (error) {
-    return (
-      <div className="text-sm text-red-500 py-4">
-        Could not load timeline: {error}
-      </div>
-    );
+    return <ClinicMessage error={error} title="Timeline unavailable" />;
   }
 
   if (!timeline || timeline.events.length === 0) {
     return (
-      <div className="text-sm text-gray-400 py-6 text-center">
-        No clinical events recorded yet.
-      </div>
+      <ClinicMessage
+        title="No clinical events yet"
+        body="Panel uploads, assessments, and orders will appear here as the chart progresses."
+      />
     );
   }
 

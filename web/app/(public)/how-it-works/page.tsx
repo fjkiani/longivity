@@ -253,7 +253,7 @@ export default function HowItWorksPage() {
               Open Demo →
             </Link>
             <Link
-              href="/login"
+              href="/demo-login"
               className="px-8 py-4 rounded-xl bg-white border-2 border-gray-200 hover:border-gray-300 text-gray-800 text-lg font-bold transition-all hover:bg-gray-50"
             >
               Enter Clinic Dashboard
