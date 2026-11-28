@@ -23,6 +23,256 @@ from longivity.services.patient_event_service import record_event
 
 logger = logging.getLogger(__name__)
 
+# Per-patient clinical journey so clinic intelligence spans ≥4 PatientState values.
+# coverage=high pads tier_1 markers to ≥80% so states past DATA_INCOMPLETE are reachable.
+DEMO_JOURNEYS: dict[str, dict] = {
+    "DEMO-001": {
+        # Pre-diabetes with incomplete panel → DATA_INCOMPLETE
+        "coverage": "partial",
+        "events": [],
+        "drive_hallmarks": False,
+    },
+    "DEMO-002": {
+        # Silent AD risk + pending order → ORDER_PENDING
+        "coverage": "partial",
+        "events": ["test_order_generated"],
+        "drive_hallmarks": False,
+    },
+    "DEMO-003": {
+        # Full tier-1 coverage, assessment never run → ASSESSMENT_PENDING
+        "coverage": "high",
+        "events": [],
+        "drive_hallmarks": False,
+    },
+    "DEMO-004": {
+        # Full coverage + fresh assessment, hallmarks active → COMPOUND_CANDIDATE
+        "coverage": "high",
+        "events": ["assessment_run"],
+        "drive_hallmarks": True,
+    },
+    "DEMO-005": {
+        # Full coverage + assessment + compound started → MONITORING
+        "coverage": "high",
+        "events": ["assessment_run", "compound_started"],
+        "drive_hallmarks": True,
+    },
+    "DEMO-006": {
+        # Exceptional aging, incomplete specialty panel → DATA_INCOMPLETE
+        "coverage": "partial",
+        "events": ["test_order_generated", "test_order_approved"],
+        "drive_hallmarks": False,
+    },
+}
+
+
+# Registry keys that match escalation_rules.json — keep below trigger thresholds
+# so high-coverage patients can leave DATA_INCOMPLETE.
+_SAFE_ESCALATION_VALUES: dict[str, float] = {
+    "glucose": 90.0,
+    "fasting_glucose": 90.0,
+    "hba1c": 5.2,
+    "fasting_insulin": 6.0,
+    "homa_ir": 1.0,
+    "hscrp": 0.8,
+    "hscrp_inflam": 0.8,
+    "ldl_c": 100.0,
+    "triglycerides": 100.0,
+    "hdl_c": 55.0,
+    "apob": 70.0,
+    "alt": 25.0,
+    "ggt": 25.0,
+    "albumin": 4.2,
+    "ferritin": 80.0,
+    "homocysteine": 8.0,
+    "uric_acid": 5.0,
+    "vitamin_d_25oh": 40.0,
+    "il6": 1.5,
+    "cea": 1.0,
+    "ca_125": 20.0,
+    "ferritin_inflam": 80.0,
+    "25oh_vitamin_d": 40.0,
+}
+
+# Demo-style PhenoAge aliases (do not match ESC trigger keys) — drive hallmarks.
+_PHENOAGE_DRIVER_VALUES: dict[str, float] = {
+    "glucose_mg_dl": 130.0,
+    "crp": 6.0,
+    "rdw": 16.5,
+    "lymphocyte_percent": 15.0,
+    "wbc": 10.5,
+    "alkaline_phosphatase": 120.0,
+    "mcv": 98.0,
+    "creatinine": 1.15,
+}
+
+
+def _tier1_pad_values(
+    existing_values: list[dict],
+    sex: str | None,
+    *,
+    drive_hallmarks: bool = False,
+) -> list[dict]:
+    """
+    Build a ≥80% tier_1 panel with zero escalation triggers.
+
+    When drive_hallmarks=True, keep elevated demo-style PhenoAge aliases
+    (glucose_mg_dl/crp/rdw/…) so assessment yields PRIMARY/SECONDARY drivers
+    without tripping registry-keyed escalation rules.
+    """
+    from longivity.services.biomarker_registry_service import get_all_markers
+
+    by_key: dict[str, dict] = {v["marker_key"]: dict(v) for v in existing_values}
+
+    for m in get_all_markers():
+        if m.get("ordering_tier") != "tier_1":
+            continue
+        key = m.get("marker_key")
+        if not key:
+            continue
+        if m.get("sex_specific") and sex:
+            domain = m.get("domain", "")
+            if sex.lower() == "male" and domain == "hormones_female":
+                continue
+            if sex.lower() == "female" and domain == "hormones_male":
+                continue
+        if key in _SAFE_ESCALATION_VALUES:
+            value = _SAFE_ESCALATION_VALUES[key]
+        else:
+            lo = m.get("longevity_optimal_low")
+            hi = m.get("longevity_optimal_high")
+            if lo is None:
+                lo = m.get("clinical_low")
+            if hi is None:
+                hi = m.get("clinical_high")
+            try:
+                if lo is not None and hi is not None:
+                    value = float(lo) + 0.35 * (float(hi) - float(lo))
+                elif lo is not None:
+                    value = float(lo)
+                elif hi is not None:
+                    value = float(hi) * 0.5
+                else:
+                    value = 80.0
+            except (TypeError, ValueError):
+                value = 80.0
+        by_key[key] = {
+            "marker_key": key,
+            "marker_display": m.get("display_name") or key,
+            "value": value,
+            "unit": m.get("unit"),
+            "ref_low": m.get("clinical_low"),
+            "ref_high": m.get("clinical_high"),
+            "flag": None,
+        }
+
+    # Neutralize known safe overrides first.
+    for key, value in _SAFE_ESCALATION_VALUES.items():
+        if key in by_key:
+            by_key[key]["value"] = value
+
+    if drive_hallmarks:
+        for key, value in _PHENOAGE_DRIVER_VALUES.items():
+            prev = by_key.get(key) or {
+                "marker_key": key,
+                "marker_display": key,
+                "unit": None,
+                "ref_low": None,
+                "ref_high": None,
+                "flag": "H",
+            }
+            by_key[key] = {**prev, "value": value, "marker_key": key}
+
+    # Sweep remaining escalation triggers (e.g. omega3_index, testosterone_total).
+    try:
+        import json
+        from pathlib import Path
+        from longivity.services.test_ordering_agent import apply_escalation_rules
+
+        rules_path = (
+            Path(__file__).resolve().parent.parent / "resources" / "escalation_rules.json"
+        )
+        raw = json.loads(rules_path.read_text())
+        rules = raw if isinstance(raw, list) else raw.get("rules", [])
+        for _ in range(6):
+            latest = {k: float(v["value"]) for k, v in by_key.items()}
+            triggered = apply_escalation_rules(latest, set(latest)).get("triggered_rules") or []
+            if not triggered:
+                break
+            for rule in triggered:
+                mk = rule.get("trigger_marker")
+                if not mk:
+                    continue
+                op = None
+                thr = None
+                for r in rules:
+                    if r.get("rule_id") == rule.get("rule_id"):
+                        op = r.get("condition_operator", "gt")
+                        thr = r.get("condition_threshold")
+                        break
+                if thr is None:
+                    continue
+                thr_f = float(thr)
+                if op == "lt":
+                    new_val = thr_f + max(1.0, abs(thr_f) * 0.1)
+                else:
+                    new_val = thr_f - max(0.05, abs(thr_f) * 0.05)
+                prev = by_key.get(mk) or {
+                    "marker_key": mk,
+                    "marker_display": mk,
+                    "unit": None,
+                    "ref_low": None,
+                    "ref_high": None,
+                    "flag": None,
+                }
+                by_key[mk] = {**prev, "value": new_val, "marker_key": mk}
+    except Exception as e:
+        logger.warning("Escalation neutralization failed: %s", e)
+
+    return list(by_key.values())
+
+
+async def _record_journey_events(
+    db: AsyncSession,
+    *,
+    patient: Patient,
+    clinic_id: str,
+    last_panel: BiomarkerPanel | None,
+    journey: dict,
+) -> None:
+    """Append demo journey events after the latest panel draw time."""
+    from datetime import timedelta
+
+    base = last_panel.drawn_at if last_panel and last_panel.drawn_at else datetime.now(timezone.utc)
+    if base.tzinfo is None:
+        base = base.replace(tzinfo=timezone.utc)
+    cursor = base + timedelta(hours=1)
+
+    for event_type in journey.get("events") or []:
+        payload: dict = {"demo_seed": True, "mrn": patient.mrn}
+        if event_type == "test_order_generated":
+            payload.update({"order_id": f"demo-order-{patient.mrn}", "panels_recommended": 3, "total_cost": 450.0})
+        elif event_type == "test_order_approved":
+            payload.update({"order_id": f"demo-order-{patient.mrn}", "panels_approved": 3})
+        elif event_type == "assessment_run":
+            payload.update({
+                "panel_id": last_panel.id if last_panel else None,
+                "phenoage_estimate": None,
+                "age_acceleration": None,
+                "hallmarks_activated": ["nutrient_sensing", "altered_intercellular_communication"],
+            })
+        elif event_type == "compound_started":
+            payload.update({"compound_id": "urolithin_a", "dose": "1000mg"})
+        event = await record_event(
+            db,
+            patient.id,
+            clinic_id,
+            event_type=event_type,
+            payload=payload,
+            source="system",
+        )
+        event.event_at = cursor
+        cursor = cursor + timedelta(hours=1)
+
 
 async def _wipe_patient_graph(db: AsyncSession, patient: Patient) -> None:
     """
@@ -533,7 +783,19 @@ async def seed_demo_data(
             db.add(patient)
             await db.flush()
 
-            for panel_data in pdata["panels"]:
+            journey = DEMO_JOURNEYS.get(pdata["mrn"], {"coverage": "partial", "events": []})
+            last_panel: BiomarkerPanel | None = None
+            panels_data = list(pdata["panels"])
+            for idx, panel_data in enumerate(panels_data):
+                values = list(panel_data["values"])
+                # Replace latest panel for high-coverage archetypes (≥80% tier_1, 0 escalations).
+                if journey.get("coverage") == "high" and idx == len(panels_data) - 1:
+                    values = _tier1_pad_values(
+                        values,
+                        pdata.get("sex"),
+                        drive_hallmarks=bool(journey.get("drive_hallmarks")),
+                    )
+
                 panel = BiomarkerPanel(
                     patient_id=patient.id,
                     drawn_at=datetime.fromisoformat(panel_data["drawn_at"].replace("Z", "+00:00")),
@@ -544,7 +806,7 @@ async def seed_demo_data(
                 )
                 db.add(panel)
                 await db.flush()
-                for v in panel_data["values"]:
+                for v in values:
                     db.add(
                         PanelValue(
                             panel_id=panel.id,
@@ -563,8 +825,17 @@ async def seed_demo_data(
                     patient_id=patient.id,
                     clinic_id=clinic.id,
                     panel=panel,
-                    panel_data=panel_data,
+                    panel_data={**panel_data, "values": values},
                 )
+                last_panel = panel
+
+            await _record_journey_events(
+                db,
+                patient=patient,
+                clinic_id=clinic.id,
+                last_panel=last_panel,
+                journey=journey,
+            )
             created += 1
 
         # After all patients/panels seeded, refresh intelligence for every demo patient
