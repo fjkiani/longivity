@@ -86,7 +86,7 @@ MARCUS = PatientArchetype(
         {"path": "hallmark_narrative", "op": "key_present", "value": "nutrient_sensing", "label": "nutrient_sensing hallmark fires"},
         {"path": "hallmark_narrative", "op": "key_present", "value": "altered_intercellular_communication", "label": "inflammaging hallmark fires"},
         {"path": "compound_recommendations", "op": "any_tier", "value": "MR_VALIDATED", "label": "At least one MR_VALIDATED compound"},
-        {"path": "compound_recommendations", "op": "compound_tier", "value": {"name_fragment": "metformin", "tier": "MR_VALIDATED"}, "label": "Metformin is MR_VALIDATED"},
+        {"path": "compound_recommendations", "op": "compound_tier", "value": {"name_fragment": "metformin", "tier": "RCT"}, "label": "Metformin is RCT (glucose-MR proxy, not MR_VALIDATED)"},
     ],
 )
 

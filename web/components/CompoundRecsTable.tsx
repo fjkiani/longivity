@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { cn, evidenceTierColor } from "@/lib/utils";
+import { cn, evidenceTierColor, evidenceTierLabel } from "@/lib/utils";
 import { evidenceApi, CompoundEvidence, timelineApi } from "@/lib/api";
 
 interface MrAnchor {
@@ -12,6 +12,9 @@ interface MrAnchor {
   doi?: string;
   pmid?: string | number;
   note?: string;
+  exposure?: string;
+  is_proxy?: boolean;
+  proxy_exposure?: string;
 }
 
 interface DoseObject {
@@ -50,16 +53,14 @@ interface Props {
   onCompoundStarted?: (compoundId: string) => void;
 }
 
-const TIER_LABELS: Record<string, string> = {
-  MR_VALIDATED: "MR Validated",
-  RCT: "RCT",
-  OBSERVATIONAL: "Observational",
-};
-
 function formatMrAnchor(anchor: MrAnchor | string | null | undefined): string | null {
   if (!anchor) return null;
   if (typeof anchor === "string") return anchor;
+  const proxyBit = anchor.is_proxy
+    ? `PROXY exposure: ${anchor.proxy_exposure || anchor.exposure || "pathway instrument"} (not direct compound MR)`
+    : null;
   const bits = [
+    proxyBit,
     anchor.citation,
     anchor.clock ? `clock: ${anchor.clock}` : null,
     anchor.method ? `method: ${anchor.method}` : null,
@@ -173,7 +174,7 @@ export default function CompoundRecsTable({ recs, patientId, onCompoundStarted }
                       evidenceTierColor(rec.evidence_tier)
                     )}
                   >
-                    {TIER_LABELS[rec.evidence_tier] || rec.evidence_tier}
+                    {evidenceTierLabel(rec.evidence_tier)}
                   </span>
                   {formatDose(rec.dose) && (
                     <span className="text-xs text-[var(--ink-muted)] font-mono">
@@ -265,7 +266,7 @@ export default function CompoundRecsTable({ recs, patientId, onCompoundStarted }
                           evidenceTierColor(evidence.evidence_tier)
                         )}
                       >
-                        {evidence.evidence_tier}
+                        {evidenceTierLabel(evidence.evidence_tier)}
                       </span>
                       {evidence.fallback && (
                         <span className="text-xs text-amber-800">fallback synthesis</span>

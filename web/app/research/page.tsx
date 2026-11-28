@@ -53,7 +53,7 @@ type CuratedBrief = {
 
 const CURATED_BRIEFS: Record<string, CuratedBrief> = {
   rapamycin: {
-    evidence_tier: "TIER_2_MODERATE",
+    evidence_tier: "RCT",
     synthesis:
       "Rapamycin/sirolimus extends lifespan across model organisms and has early human signals on immune aging and skin biomarkers. Clinical longevity use remains off-label; infection and metabolic adverse effects require structured monitoring. Prefer low intermittent dosing protocols in research settings over continuous high-dose transplant regimens.",
     papers: [
@@ -63,7 +63,7 @@ const CURATED_BRIEFS: Record<string, CuratedBrief> = {
     ],
   },
   apob: {
-    evidence_tier: "TIER_1_STRONG",
+    evidence_tier: "RCT",
     synthesis:
       "ApoB particle number outperforms LDL-C for residual ASCVD risk stratification. Lp(a) is a causal, largely genetic risk factor; measure once in adulthood. Guidelines increasingly endorse ApoB targets when discordance with LDL-C exists, especially in metabolic syndrome and high triglyceride states.",
     papers: [
@@ -73,7 +73,7 @@ const CURATED_BRIEFS: Record<string, CuratedBrief> = {
     ],
   },
   glynac: {
-    evidence_tier: "TIER_3_PRELIMINARY",
+    evidence_tier: "OBSERVATIONAL",
     synthesis:
       "GlyNAC replenishes glutathione precursors and has small human trials showing improvements in oxidative stress, mitochondrial function, and some aging hallmarks in older adults. Sample sizes remain modest; durability after discontinuation and hard clinical endpoints are not established.",
     papers: [
@@ -82,7 +82,7 @@ const CURATED_BRIEFS: Record<string, CuratedBrief> = {
     ],
   },
   dunedinpace: {
-    evidence_tier: "TIER_2_MODERATE",
+    evidence_tier: "RCT",
     synthesis:
       "DunedinPACE estimates the pace of biological aging from blood DNA methylation and predicts morbidity/mortality better than some first-generation clocks. Caloric restriction and some lifestyle trials show modest deceleration; clinical actionability still sits at the research/monitoring layer rather than treatment selection.",
     papers: [
@@ -91,7 +91,7 @@ const CURATED_BRIEFS: Record<string, CuratedBrief> = {
     ],
   },
   taurine: {
-    evidence_tier: "TIER_3_PRELIMINARY",
+    evidence_tier: "OBSERVATIONAL",
     synthesis:
       "Circulating taurine declines with age in multiple species; supplementation improved healthspan metrics in mice and non-human primates in a high-profile 2023 study. Human outcome evidence for longevity remains sparse — treat as a hypothesis-generating nutrient pending larger RCTs.",
     papers: [
@@ -106,10 +106,19 @@ function pubmedUrl(pmid: string) {
 }
 
 function tierTone(tier: string | undefined): string {
-  const t = (tier || "").toUpperCase();
-  if (t.includes("STRONG") || t.includes("TIER_1")) return "text-[var(--accent)] bg-[var(--accent-soft)] border-[var(--accent)]/30";
-  if (t.includes("MODERATE") || t.includes("TIER_2")) return "text-amber-800 bg-amber-50 border-amber-100";
-  if (t.includes("PRELIMINARY") || t.includes("WEAK") || t.includes("TIER_3")) return "text-orange-800 bg-orange-50 border-orange-100";
+  const t = (tier || "").toUpperCase().replace(/\s+/g, "_");
+  if (t === "MR_VALIDATED" || t.includes("STRONG") || t.includes("TIER_1"))
+    return "text-[var(--accent)] bg-[var(--accent-soft)] border-[var(--accent)]/30";
+  if (t === "MR_PROXY") return "text-amber-800 bg-amber-50 border-amber-200";
+  if (t === "RCT" || t.includes("MODERATE") || t.includes("TIER_2"))
+    return "text-blue-800 bg-blue-50 border-blue-100";
+  if (
+    t === "OBSERVATIONAL" ||
+    t.includes("PRELIMINARY") ||
+    t.includes("WEAK") ||
+    t.includes("TIER_3")
+  )
+    return "text-orange-800 bg-orange-50 border-orange-100";
   return "text-[var(--ink-muted)] bg-[var(--muted)] border-[var(--border)]";
 }
 

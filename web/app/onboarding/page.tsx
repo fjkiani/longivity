@@ -15,10 +15,14 @@ const STEPS = [
   { id: "ready", label: "You're ready" },
 ];
 
+/** Progress UI mirrors canonical DEMO_PATIENTS from demo_seed (single seed path). */
 const DEMO_PATIENTS = [
-  { name: "Marcus T.", condition: "T2D", phenoage: "73.6yr", accel: "+15.6yr", color: "text-red-700" },
-  { name: "Robert C.", condition: "CVD", phenoage: "81.5yr", accel: "+18.5yr", color: "text-[var(--warn)]" },
-  { name: "James L.", condition: "Centenarian", phenoage: "48.2yr", accel: "−19.8yr", color: "text-[var(--accent)]" },
+  { name: "Robert Chen", condition: "Pre-diabetes → T2D", phenoage: "73.6yr", accel: "+15.6yr", color: "text-red-700" },
+  { name: "Elena Vasquez", condition: "APOE e4/e4 AD risk", phenoage: "60.2yr", accel: "+8.2yr", color: "text-orange-700" },
+  { name: "Marcus Webb", condition: "Subclinical CVD", phenoage: "75.1yr", accel: "+12.1yr", color: "text-[var(--warn)]" },
+  { name: "Diana Park", condition: "Cancer-risk genetics", phenoage: "54.4yr", accel: "+6.4yr", color: "text-amber-700" },
+  { name: "Thomas Rivera", condition: "Sarcopenia / multi-system", phenoage: "86.0yr", accel: "+18.0yr", color: "text-red-800" },
+  { name: "James Okafor", condition: "Centenarian pattern", phenoage: "48.2yr", accel: "−19.8yr", color: "text-[var(--accent)]" },
 ];
 
 export default function OnboardingPage() {

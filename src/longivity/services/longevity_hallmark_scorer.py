@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from .evidence_tiers import annotate_hallmark_match
+
 logger = logging.getLogger(__name__)
 
 _SHIPPABLE = frozenset(
@@ -596,8 +598,10 @@ class LongevityHallmarkScorer:
                     "mechanism": link.get("mechanism", ""),
                     "evidence_strength": link.get("evidence_strength", ""),
                     "human_evidence": bool(link.get("human_evidence")),
+                    "study_types": list(link.get("study_types") or []),
                     "pmids": pmids_out,
                 }
+                annotate_hallmark_match(row)
                 if meta.get("calibration_label"):
                     row["calibration_label"] = meta["calibration_label"]
                 if meta.get("scoring_source"):

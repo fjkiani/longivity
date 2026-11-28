@@ -165,15 +165,29 @@ except Exception as e:
 
 # ── Compound Evidence Tiers ───────────────────────────────────
 print("\n[6] MR Evidence Tier Ranking")
-from longivity.services.mr_evidence_registry import get_evidence_tier
-mr_compounds = ["omega_3", "vitamin_d3", "folate", "metformin"]
-rct_compounds = ["berberine", "nmn"]
+from longivity.services.mr_evidence_registry import get_evidence_tier, get_best_mr_record
+mr_compounds = ["omega_3", "vitamin_d3", "folate"]
+rct_compounds = ["berberine", "nmn", "metformin"]
 for c in mr_compounds:
     tier = get_evidence_tier(c)
     check(f"{c} tier=MR_VALIDATED", tier == "MR_VALIDATED", tier, "MR_VALIDATED")
 for c in rct_compounds:
     tier = get_evidence_tier(c)
     check(f"{c} tier=RCT", tier == "RCT", tier, "RCT")
+# Metformin glucose-MR must remain labeled as proxy — never MR_VALIDATED
+met_mr = get_best_mr_record("metformin")
+check(
+    "metformin MR is_proxy",
+    bool(met_mr and met_mr.get("is_proxy")),
+    (met_mr or {}).get("is_proxy"),
+    True,
+)
+check(
+    "metformin not MR_VALIDATED",
+    get_evidence_tier("metformin") != "MR_VALIDATED",
+    get_evidence_tier("metformin"),
+    "!= MR_VALIDATED",
+)
 
 # ── Summary ───────────────────────────────────────────────────
 passed = sum(1 for r in results if r["passed"])

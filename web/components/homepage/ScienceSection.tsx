@@ -34,13 +34,12 @@ const TIERS = [
     headerBg: "bg-emerald-950/60 border-emerald-800/60",
     icon: "✦",
     iconColor: "text-emerald-400",
-    headline: "Mendelian Randomization — Causal Evidence",
-    description: "These compounds have causal evidence from Mendelian Randomization studies linking them to aging clock endpoints. The genetic instrument removes confounding. This is the strongest evidence tier in the registry.",
+    headline: "Mendelian Randomization — Direct Causal Evidence",
+    description: "Direct MR of the compound/exposure on aging clock endpoints. Proxy pathway instruments are labeled MR_PROXY or RCT — never laundered as MR_VALIDATED.",
     compounds: [
       { name: "Omega-3 (EPA/DHA)", ref: "Fabian 2025", pmid: "DOI 10.1186/s40246-025-00756-3", detail: "Oily fish → PhenoAge acceleration IVW p=0.0086. Fish oil → GrimAge IVW p=0.037.", dose: "2–4g EPA+DHA daily" },
       { name: "Vitamin D3",        ref: "Hagenbeek 2022", pmid: "PMID 36055464", detail: "Genetically predicted 25-OHD → lower GrimAge. IVW p=0.04.", dose: "2000–4000 IU daily" },
-      { name: "Folate (5-MTHF)",   ref: "Fenech 2012",    pmid: "PMID 22516734", detail: "Folate → PhenoAge IVW p=0.03. Critical for MTHFR compound het carriers.", dose: "400–800mcg 5-MTHF" },
-      { name: "Metformin",         ref: "Kulkarni 2020",  pmid: "PMID 32483234", detail: "AMPK activation → PhenoAge reduction IVW p=0.002. Strongest metabolic anchor.", dose: "500mg QD → BID (Rx)" },
+      { name: "Folate (5-MTHF)",   ref: "Fabian 2025",    pmid: "DOI 10.1186/s40246-025-00756-3", detail: "Folate intake → PhenoAge IVW p=0.03 (homocysteine pathway).", dose: "400–800mcg 5-MTHF" },
     ],
   },
   {
@@ -51,8 +50,9 @@ const TIERS = [
     icon: "◆",
     iconColor: "text-blue-400",
     headline: "Randomized Controlled Trials",
-    description: "Compounds with RCT evidence for relevant endpoints (glucose, inflammation, lipids, cognitive function). Strong evidence but not causally linked to aging clock endpoints via MR.",
+    description: "Human interventional evidence. Metformin is RCT (T2DM/TAME) — its glucose-MR signal is a pathway PROXY, not direct compound MR.",
     compounds: [
+      { name: "Metformin",    ref: "Dugué 2021 proxy", pmid: "PMID 34385711", detail: "RCT for glucose; glucose→PhenoAge MR is PROXY only (not MR_VALIDATED).", dose: "500mg QD → BID (Rx)" },
       { name: "Berberine",    ref: "Yin 2008",    pmid: "PMID 18397984", detail: "Comparable to metformin for glucose control in RCTs. AMPK activator.", dose: "500mg TID with meals" },
       { name: "NMN",          ref: "Yoshino 2021", pmid: "PMID 33471759", detail: "NAD+ precursor. Improved muscle insulin sensitivity in postmenopausal women.", dose: "250–500mg daily" },
       { name: "Quercetin",    ref: "Kirkland 2017", pmid: "PMID 28273775", detail: "Senolytic activity in combination with dasatinib. Reduces senescent cell burden.", dose: "500–1000mg with dasatinib" },

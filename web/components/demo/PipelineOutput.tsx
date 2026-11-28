@@ -132,6 +132,7 @@ const HALLMARK_LABELS: Record<string, string> = {
 
 const TIER_COLORS: Record<string, string> = {
   MR_VALIDATED: "bg-emerald-100 text-emerald-800 border-emerald-300",
+  MR_PROXY: "bg-amber-100 text-amber-800 border-amber-300",
   RCT:          "bg-blue-100 text-blue-800 border-blue-300",
   OBSERVATIONAL:"bg-gray-100 text-gray-700 border-gray-300",
   PROTOCOL:     "bg-teal-100 text-teal-800 border-teal-300",

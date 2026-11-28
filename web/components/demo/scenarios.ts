@@ -83,7 +83,7 @@ export const SCENARIOS: Scenario[] = [
     subtitle: "Full Insulin Resistance Triad",
     clinicalStory:
       "61-year-old male. CMP + CBC + extended metabolic panel. Glucose borderline at 108 mg/dL, but fasting insulin is 18.5 µU/mL and HbA1c is 5.9%. HOMA-IR proxy fires at ~8.8. Multiple hallmarks activated simultaneously. The system must rank 4+ active hallmarks.",
-    stressTest: "Does the insulin resistance triad fire? Does the system correctly rank metformin (MR_VALIDATED) vs berberine (RCT)?",
+    stressTest: "Does the insulin resistance triad fire? Does the system correctly rank metformin (RCT; glucose-MR is PROXY) vs berberine (RCT)?",
     age: 61,
     sex: "M",
     accentColor: "orange",
@@ -112,7 +112,7 @@ export const SCENARIOS: Scenario[] = [
       "PhenoAge ~72yr, acceleration +11yr",
       "nutrient_sensing + altered_intercellular_communication as PRIMARY_DRIVERs",
       "HOMA-IR proxy ~8.8 in hallmark_narrative",
-      "metformin MR_VALIDATED, berberine RCT",
+      "metformin RCT (glucose-MR proxy labeled), berberine RCT",
     ],
   },
   {

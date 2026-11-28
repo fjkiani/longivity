@@ -1652,7 +1652,7 @@ function PatientPageInner() {
                   <div>
                     <h3 className="text-sm font-semibold text-[var(--ink)]">Clinical Pipeline Assessment</h3>
                     <p className="text-xs text-[var(--ink-muted)] mt-1">
-                      6-agent LangGraph pipeline on <code className="font-mono">/api/v1/longevity/agent/assess</code>.
+                      6-step clinical pipeline on <code className="font-mono">/api/v1/longevity/agent/assess</code>.
                       Uses latest panel biomarkers + age/sex + optional wearables.
                     </p>
                   </div>
