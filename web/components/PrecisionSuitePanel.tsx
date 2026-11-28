@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Panel,
   evidenceApi,
+  patientsApi,
   precisionApi,
   CancerRiskSummary,
+  ClockRecord,
 } from "@/lib/api";
 
 type SexCode = "M" | "F";
@@ -255,6 +257,68 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
     setSbp(lipidDefaults.systolic_bp);
   }, [lipidDefaults]);
 
+  const [persistedClock, setPersistedClock] = useState<ClockRecord | null>(null);
+  const [profileHint, setProfileHint] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await patientsApi.getClinicalProfile(patientId);
+        const cp = res.clinical_profile;
+        if (cancelled || !cp) return;
+        if (cp.wearables && Object.keys(cp.wearables).length) {
+          const nums: Record<string, number> = {};
+          for (const [k, v] of Object.entries(cp.wearables)) {
+            if (k === "captured_at") continue;
+            const n = Number(v);
+            if (Number.isFinite(n)) nums[k] = n;
+          }
+          if (Object.keys(nums).length) setWearMetrics((prev) => ({ ...prev, ...nums }));
+        }
+        if (cp.epigenetic_clocks && Object.keys(cp.epigenetic_clocks).length) {
+          const nums: Record<string, number> = {};
+          for (const [k, v] of Object.entries(cp.epigenetic_clocks)) {
+            const n = Number(v);
+            if (Number.isFinite(n)) nums[k] = n;
+          }
+          if (Object.keys(nums).length) setClockValues((prev) => ({ ...prev, ...nums }));
+        }
+        if (cp.body_comp && Object.keys(cp.body_comp).length) {
+          const nums: Record<string, number> = {};
+          for (const [k, v] of Object.entries(cp.body_comp)) {
+            const n = Number(v);
+            if (Number.isFinite(n)) nums[k] = n;
+          }
+          if (Object.keys(nums).length) setBodyComp((prev) => ({ ...prev, ...nums }));
+        }
+        const g = cp.genetics;
+        if (g?.variants && typeof g.variants === "object") {
+          const rows: VariantRow[] = Object.entries(g.variants).map(([rsid, meta]) => ({
+            rsid,
+            genotype: String((meta as { genotype?: string })?.genotype || ""),
+          }));
+          if (rows.some((r) => r.genotype)) setVariants(rows);
+        }
+        if (g?.patient_genotype && typeof g.patient_genotype === "object") {
+          setPatientGenotype(g.patient_genotype as Record<string, Record<string, string>>);
+        }
+        const records = Array.isArray(cp.clock_records) ? cp.clock_records : [];
+        if (records.length) {
+          const sorted = [...records].sort((a, b) =>
+            String(b.captured_at || "").localeCompare(String(a.captured_at || ""))
+          );
+          setPersistedClock(sorted[0]);
+        }
+      } catch {
+        /* non-blocking */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId]);
+
   async function runAscvd() {
     setAscvdLoading(true);
     setAscvdError("");
@@ -284,12 +348,31 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
   async function runEpi() {
     setEpiLoading(true);
     setEpiError("");
+    setProfileHint("");
     try {
       const result = await precisionApi.epigeneticClock({
         clock_values: clockValues,
         chronological_age: epiAge,
       });
       setEpiResult(result);
+      const clock: ClockRecord = {
+        captured_at: new Date().toISOString(),
+        panel_id: panel?.id || null,
+        chronological_age: epiAge,
+        epigenetic: clockValues,
+        source: "precision_suite",
+        scored: result as Record<string, unknown>,
+      };
+      await patientsApi
+        .putClinicalProfile(patientId, {
+          epigenetic_clocks: clockValues,
+          append_clock: clock,
+        })
+        .then(() => {
+          setPersistedClock(clock);
+          setProfileHint("Clocks saved to clinical profile");
+        })
+        .catch(() => null);
     } catch (e: any) {
       setEpiError(e.message || "Epigenetic scoring failed");
       setEpiResult(null);
@@ -301,12 +384,19 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
   async function runWearables() {
     setWearLoading(true);
     setWearError("");
+    setProfileHint("");
     try {
       const result = await precisionApi.wearableIntegration({
         wearable_data: wearMetrics,
         patient_id: patientId,
       });
       setWearResult(result);
+      await patientsApi
+        .putClinicalProfile(patientId, {
+          wearables: { ...wearMetrics, captured_at: new Date().toISOString() },
+        })
+        .then(() => setProfileHint("Wearables saved to clinical profile"))
+        .catch(() => null);
     } catch (e: any) {
       setWearError(e.message || "Wearable scoring failed");
       setWearResult(null);
@@ -318,12 +408,26 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
   async function runGenomics() {
     setGenoLoading(true);
     setGenoError("");
+    setProfileHint("");
     try {
+      const variantDict = variantsToDict(variants);
+      await patientsApi
+        .putClinicalProfile(patientId, {
+          body_comp: bodyComp,
+          genetics: {
+            variants: variantDict,
+            ...(Object.keys(patientGenotype).length
+              ? { patient_genotype: patientGenotype }
+              : {}),
+          },
+        })
+        .then(() => setProfileHint("Genetics / DEXA saved to clinical profile"))
+        .catch(() => null);
       const payload: Record<string, unknown> = {
         patient_id: patientId,
         age: chronoAge,
         sex: sexCode,
-        variants: variantsToDict(variants),
+        variants: variantDict,
         body_composition: bodyComp,
       };
       if (Object.keys(patientGenotype).length > 0) {
@@ -597,6 +701,14 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
           </div>
         )}
       </section>
+
+      {persistedClock && (
+        <div className="clinic-panel p-3 text-xs text-[var(--ink-muted)] border-[var(--accent)]/30">
+          Last persisted clocks ({persistedClock.captured_at?.slice?.(0, 19) || "—"}
+          {persistedClock.panel_id ? ` · panel ${String(persistedClock.panel_id).slice(0, 8)}` : ""})
+        </div>
+      )}
+      {profileHint && <p className="text-[11px] text-[var(--accent)]">{profileHint}</p>}
 
       {/* Wearables */}
       <section className="clinic-panel p-4 space-y-4">

@@ -89,6 +89,11 @@ class Patient(Base):
     current_state: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # PatientState enum value
     urgency_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # 0.0–1.0
 
+    # Clinical spine (medications, wearables, clocks, DEXA, nutrition, genetics)
+    # Shape: {medications[], wearables{}, epigenetic_clocks{}, body_comp{},
+    #         active_nutrition_protocol, genetics{}}
+    clinical_profile: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
     clinic: Mapped["Clinic"] = relationship("Clinic", back_populates="patients")
     panels: Mapped[list["BiomarkerPanel"]] = relationship(
         "BiomarkerPanel", back_populates="patient", order_by="BiomarkerPanel.drawn_at"

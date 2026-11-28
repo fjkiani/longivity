@@ -15,6 +15,8 @@ import {
   Patient,
   Panel,
   Assessment,
+  ClinicalProfile,
+  ClockRecord,
   HallmarkNarrative,
   LongitudinalDeltaResponse,
   IntelligenceResponse,
@@ -33,6 +35,15 @@ import { formatDate, tierColor } from "@/lib/utils";
 import IntelligencePanel from "@/components/IntelligencePanel";
 import PatientTimeline from "@/components/PatientTimeline";
 import ClinicMessage, { isUnauthorizedMessage } from "@/components/ClinicMessage";
+import {
+  PRIMARY_TABS,
+  resolvePatientTab,
+  isKnownTabKey,
+  type PrimaryTab,
+  type LabsSubTab,
+  type AssessmentSubTab,
+  type AgentSubTab,
+} from "@/lib/patientTabs";
 
 /** Compounds with a start event and no later stop for the same compound_id. */
 function activeCompoundsFromTimeline(
@@ -54,20 +65,7 @@ function activeCompoundsFromTimeline(
   return active;
 }
 
-type Tab = "overview" | "biomarkers" | "assessment" | "precision" | "trends" | "nof1" | "agent" | "nutrition";
-
-const DEEP_LINK_TABS: Tab[] = [
-  "assessment",
-  "precision",
-  "trends",
-  "nof1",
-  "agent",
-  "nutrition",
-];
-
-function isDeepLinkTab(value: string | null): value is Tab {
-  return value != null && (DEEP_LINK_TABS as string[]).includes(value);
-}
+const WEARABLE_EDIT_KEYS = ["hrv_rmssd", "resting_hr", "sleep_score", "steps", "vo2max"] as const;
 
 const WEARABLE_PRESETS: Record<string, Record<string, number>> = {
   blank: {},
@@ -125,7 +123,22 @@ function PatientPageInner() {
   const [panels, setPanels] = useState<Panel[]>([]);
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [longitudinal, setLongitudinal] = useState<any>(null);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<PrimaryTab>("overview");
+  const [labsSub, setLabsSub] = useState<LabsSubTab>("biomarkers");
+  const [assessmentSub, setAssessmentSub] = useState<AssessmentSubTab>("core");
+  const [agentSub, setAgentSub] = useState<AgentSubTab>("pipeline");
+  const [clinicalProfile, setClinicalProfile] = useState<ClinicalProfile | null>(null);
+  const [medDraft, setMedDraft] = useState("");
+  const [medsSaving, setMedsSaving] = useState(false);
+  const [wearDraft, setWearDraft] = useState<Record<string, number>>({
+    hrv_rmssd: 45,
+    resting_hr: 62,
+    sleep_score: 75,
+    steps: 8000,
+    vo2max: 38,
+  });
+  const [wearSaving, setWearSaving] = useState(false);
+  const [spineHint, setSpineHint] = useState("");
   const [loading, setLoading] = useState(true);
   const [assessLoading, setAssessLoading] = useState(false);
   const [nof1, setNof1] = useState<any>(null);
@@ -272,6 +285,27 @@ function PatientPageInner() {
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    patientsApi
+      .getClinicalProfile(id)
+      .then((res) => {
+        const cp = res.clinical_profile;
+        if (!cp) return;
+        setClinicalProfile(cp);
+        if (cp.wearables && typeof cp.wearables === "object") {
+          const next: Record<string, number> = {};
+          for (const k of WEARABLE_EDIT_KEYS) {
+            const n = Number((cp.wearables as Record<string, unknown>)[k]);
+            if (Number.isFinite(n)) next[k] = n;
+          }
+          if (Object.keys(next).length) setWearDraft((prev) => ({ ...prev, ...next }));
+        }
+        const protocol = cp.active_nutrition_protocol;
+        const preset = protocol && typeof protocol === "object" ? protocol.preset : null;
+        if (preset && preset in DIET_PRESETS) {
+          setDietPreset(preset as keyof typeof DIET_PRESETS);
+        }
+      })
+      .catch(() => {/* non-blocking */});
     refreshActiveCompounds();
     intelligenceApi
       .getPatientIntelligence(id)
@@ -279,18 +313,22 @@ function PatientPageInner() {
       .catch(() => {/* non-blocking */});
   }, [id, router]);
 
-  // Deep-link tabs: ?tab=assessment|precision|trends|nof1|agent|nutrition
+  // Deep-link: legacy ?tab= keys map into collapsed primary + sub tabs
   useEffect(() => {
     if (loading) return;
     const raw = searchParams.get("tab");
-    if (!isDeepLinkTab(raw)) return;
-    setTab(raw);
-    if (raw === "assessment") void loadAssessment();
-    if (raw === "trends") {
+    if (!isKnownTabKey(raw)) return;
+    const resolved = resolvePatientTab(raw);
+    setTab(resolved.primary);
+    setLabsSub(resolved.labsSub);
+    setAssessmentSub(resolved.assessmentSub);
+    setAgentSub(resolved.agentSub);
+    if (resolved.primary === "assessment") void loadAssessment();
+    if (resolved.primary === "labs" && resolved.labsSub === "trends") {
       void loadLongitudinal();
       if (panels.length >= 2) void loadLongitudinalDelta(panels);
     }
-    if (raw === "nof1") {
+    if (resolved.primary === "nof1") {
       void loadAssessment().then(() => loadNof1());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- open matching tab when query or chart load settles
@@ -444,8 +482,12 @@ function PatientPageInner() {
     setError("");
     setCompoundDetail(null);
     try {
+      const foods = DIET_PRESETS[key];
+      await patientsApi
+        .putClinicalProfile(id, { active_nutrition_protocol: { preset: key, foods } })
+        .catch(() => null);
       const result = await nutritionApi.analyzeDiet(
-        DIET_PRESETS[key],
+        foods,
         patient?.age,
         patient?.sex === "male" || patient?.sex === "female" ? patient.sex : null
       );
@@ -481,10 +523,10 @@ function PatientPageInner() {
     }
   }
 
-  function handleTabChange(t: Tab) {
+  function handleTabChange(t: PrimaryTab) {
     setTab(t);
     if (t === "assessment") loadAssessment();
-    if (t === "trends") {
+    if (t === "labs" && labsSub === "trends") {
       loadLongitudinal();
       if (panels.length >= 2) loadLongitudinalDelta(panels);
     }
@@ -492,6 +534,55 @@ function PatientPageInner() {
       loadAssessment().then(() => loadNof1());
     }
   }
+
+  function handleLabsSub(sub: LabsSubTab) {
+    setLabsSub(sub);
+    if (sub === "trends") {
+      loadLongitudinal();
+      if (panels.length >= 2) loadLongitudinalDelta(panels);
+    }
+  }
+
+  async function saveMedications(next: string[]) {
+    setMedsSaving(true);
+    setSpineHint("");
+    try {
+      const res = await patientsApi.putClinicalProfile(id, { medications: next });
+      setClinicalProfile(res.clinical_profile);
+      setSpineHint("Medications saved");
+      bumpTimeline();
+    } catch (e: any) {
+      setError(e?.message || "Failed to save medications");
+    } finally {
+      setMedsSaving(false);
+    }
+  }
+
+  async function saveWearables() {
+    setWearSaving(true);
+    setSpineHint("");
+    try {
+      const res = await patientsApi.putClinicalProfile(id, {
+        wearables: { ...wearDraft, captured_at: new Date().toISOString() },
+      });
+      setClinicalProfile(res.clinical_profile);
+      setSpineHint("Wearables saved");
+    } catch (e: any) {
+      setError(e?.message || "Failed to save wearables");
+    } finally {
+      setWearSaving(false);
+    }
+  }
+
+  const latestClock: ClockRecord | null = (() => {
+    const records = clinicalProfile?.clock_records || [];
+    if (!records.length) return null;
+    return [...records].sort((a, b) =>
+      String(b.captured_at || "").localeCompare(String(a.captured_at || ""))
+    )[0];
+  })();
+
+  const savedMeds = clinicalProfile?.medications || [];
 
   const latestPanel = panels[0] || null;
   const selectedPanel = panels[selectedPanelIdx] || latestPanel;
@@ -545,16 +636,7 @@ function PatientPageInner() {
     );
   }
 
-  const tabs: { key: Tab; label: string }[] = [
-    { key: "overview", label: "Overview" },
-    { key: "biomarkers", label: "Biomarkers" },
-    { key: "assessment", label: "Assessment" },
-    { key: "precision", label: "Precision Clocks" },
-    { key: "trends", label: "Trends" },
-    { key: "nof1", label: "N-of-1 Trial" },
-    { key: "agent", label: "Clinical Pipeline" },
-    { key: "nutrition", label: "Nutrition" },
-  ];
+  const tabs = PRIMARY_TABS;
 
   const compoundOptions = Array.from(
     new Set([
@@ -722,6 +804,73 @@ function PatientPageInner() {
             </Link>
           </div>
 
+          {tab === "labs" && (
+            <div className="flex gap-2 mb-4">
+              {([
+                ["biomarkers", "Biomarkers"],
+                ["trends", "Trends"],
+              ] as [LabsSubTab, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleLabsSub(key)}
+                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg border ${
+                    labsSub === key
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40"
+                      : "border-[var(--border)] text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "assessment" && (
+            <div className="flex gap-2 mb-4">
+              {([
+                ["core", "PhenoAge & Compounds"],
+                ["precision", "Precision Clocks"],
+              ] as [AssessmentSubTab, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setAssessmentSub(key);
+                    if (key === "core") loadAssessment();
+                  }}
+                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg border ${
+                    assessmentSub === key
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40"
+                      : "border-[var(--border)] text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "agent" && (
+            <div className="flex gap-2 mb-4">
+              {([
+                ["pipeline", "Pipeline"],
+                ["nutrition", "Nutrition"],
+              ] as [AgentSubTab, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setAgentSub(key)}
+                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg border ${
+                    agentSub === key
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40"
+                      : "border-[var(--border)] text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {error && patient && (
             <div className="mb-4">
               <ClinicMessage error={error} />
@@ -836,6 +985,134 @@ function PatientPageInner() {
                 </div>
               </div>
 
+              <div className="clinic-panel p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide">
+                      Medications & supplements
+                    </h2>
+                    <p className="text-xs text-[var(--ink-muted)] mt-1">Persisted on clinical profile</p>
+                  </div>
+                  {spineHint && <p className="text-[11px] text-[var(--accent)]">{spineHint}</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {savedMeds.length === 0 && (
+                    <span className="text-xs text-[var(--ink-muted)]">No saved medications yet</span>
+                  )}
+                  {savedMeds.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      disabled={medsSaving}
+                      onClick={() => saveMedications(savedMeds.filter((x) => x !== m))}
+                      className="text-xs px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--muted)] text-[var(--ink)] hover:border-[var(--danger)]"
+                      title="Remove"
+                    >
+                      {m.replace(/_/g, " ")} ×
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2 flex-wrap">
+                  <input
+                    value={medDraft}
+                    onChange={(e) => setMedDraft(e.target.value)}
+                    placeholder="Add medication…"
+                    className="text-sm border border-[var(--border)] rounded-lg px-3 py-2 bg-[var(--surface-elevated)] flex-1 min-w-[160px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={medsSaving || !medDraft.trim()}
+                    onClick={() => {
+                      const m = medDraft.trim().toLowerCase().replace(/\s+/g, "_");
+                      if (!m) return;
+                      const next = savedMeds.includes(m) ? savedMeds : [...savedMeds, m];
+                      setMedDraft("");
+                      void saveMedications(next);
+                    }}
+                    className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
+                  >
+                    {medsSaving ? "Saving…" : "Save med"}
+                  </button>
+                </div>
+                {clinicalProfile?.genetics && (
+                  <div className="pt-3 border-t border-[var(--border)]">
+                    <div className="text-xs text-[var(--ink-muted)] mb-1.5 uppercase tracking-wide">
+                      Genetics (profile)
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {clinicalProfile.genetics.apoe_diplotype && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-medium">
+                          APOE {String(clinicalProfile.genetics.apoe_diplotype)}
+                        </span>
+                      )}
+                      {clinicalProfile.genetics.mthfr_status && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[var(--muted)] text-[var(--ink)] font-medium">
+                          MTHFR {String(clinicalProfile.genetics.mthfr_status).replace(/_/g, " ")}
+                        </span>
+                      )}
+                      {clinicalProfile.genetics.variants && (
+                        <span className="px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]">
+                          {Object.keys(clinicalProfile.genetics.variants).length} variants
+                        </span>
+                      )}
+                      {clinicalProfile.genetics.dna_repair && (
+                        <span className="px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]">
+                          DNA repair genes present
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="clinic-panel p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide">
+                      Wearables snapshot
+                    </h2>
+                    <p className="text-xs text-[var(--ink-muted)] mt-1">
+                      HRV, RHR, sleep, steps — durable clinical profile
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void saveWearables()}
+                    disabled={wearSaving}
+                    className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
+                  >
+                    {wearSaving ? "Saving…" : "Save wearables"}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  {WEARABLE_EDIT_KEYS.map((k) => (
+                    <label key={k} className="text-xs text-[var(--ink-muted)] space-y-1">
+                      {k.replace(/_/g, " ")}
+                      <input
+                        type="number"
+                        value={wearDraft[k] ?? ""}
+                        onChange={(e) =>
+                          setWearDraft((prev) => ({ ...prev, [k]: Number(e.target.value) }))
+                        }
+                        className="w-full border border-[var(--border)] rounded-lg px-2 py-1.5 text-sm text-[var(--ink)] bg-[var(--surface-elevated)] font-mono"
+                      />
+                    </label>
+                  ))}
+                </div>
+                {latestClock && (
+                  <p className="text-xs text-[var(--ink-muted)] border-t border-[var(--border)] pt-3">
+                    Last clocks: {latestClock.captured_at?.slice?.(0, 19) || "—"}
+                    {latestClock.phenoage_estimate != null
+                      ? ` · PhenoAge ${latestClock.phenoage_estimate}`
+                      : ""}
+                    {latestClock.bio_age != null ? ` · bio age ${latestClock.bio_age}` : ""}
+                    {latestClock.panel_id
+                      ? ` · panel ${String(latestClock.panel_id).slice(0, 8)}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+
               <div>
                 <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-4">
                   Clinical Timeline
@@ -845,7 +1122,7 @@ function PatientPageInner() {
             </div>
           )}
 
-          {tab === "biomarkers" && (
+          {tab === "labs" && labsSub === "biomarkers" && (
             <div>
               {panels.length === 0 ? (
                 <ClinicMessage
@@ -891,7 +1168,7 @@ function PatientPageInner() {
             </div>
           )}
 
-          {tab === "assessment" && (
+          {tab === "assessment" && assessmentSub === "core" && (
             <div className="space-y-4">
               {!latestPanel ? (
                 <ClinicMessage
@@ -1068,7 +1345,7 @@ function PatientPageInner() {
             </div>
           )}
 
-          {tab === "precision" && (
+          {tab === "assessment" && assessmentSub === "precision" && (
             <PrecisionSuitePanel
               patientId={id}
               age={patient.age}
@@ -1077,7 +1354,7 @@ function PatientPageInner() {
             />
           )}
 
-          {tab === "trends" && (
+          {tab === "labs" && labsSub === "trends" && (
             <div className="space-y-4">
               {panels.length === 0 ? (
                 <ClinicMessage
@@ -1368,7 +1645,7 @@ function PatientPageInner() {
             </div>
           )}
 
-          {tab === "agent" && (
+          {tab === "agent" && agentSub === "pipeline" && (
             <div className="space-y-4">
               <div className="clinic-panel p-4">
                 <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
@@ -1664,7 +1941,7 @@ function PatientPageInner() {
             </div>
           )}
 
-          {tab === "nutrition" && (
+          {tab === "agent" && agentSub === "nutrition" && (
             <div className="space-y-4">
               <div className="clinic-panel p-4">
                 <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
