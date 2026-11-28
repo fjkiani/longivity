@@ -193,6 +193,7 @@ export default function TestOrdersPage() {
                   <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">Recent Orders</h3>
                   <OrderHistory
                     orders={savedOrders.slice(0, 3)}
+                    patientId={patientId}
                     onViewOrder={handleViewOrder}
                   />
                   {savedOrders.length > 3 && (
@@ -209,7 +210,11 @@ export default function TestOrdersPage() {
           )}
 
           {view === "history" && (
-            <OrderHistory orders={savedOrders} onViewOrder={handleViewOrder} />
+            <OrderHistory
+              orders={savedOrders}
+              patientId={patientId}
+              onViewOrder={handleViewOrder}
+            />
           )}
 
           {view === "review" && generatedOrder && (

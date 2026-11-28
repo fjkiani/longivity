@@ -92,18 +92,29 @@ MARKER_ALIASES: dict[str, str] = {
     # Ferritin
     "ferritin": "ferritin",
     "ferritin, serum": "ferritin",
-    # Vitamin D
-    "vitamin d": "vitamin_d",
-    "25-oh vitamin d": "vitamin_d",
-    "25-hydroxyvitamin d": "vitamin_d",
-    "vitamin d, 25-hydroxy": "vitamin_d",
-    "25(oh)d": "vitamin_d",
+    # Vitamin D → emit clinical key 25oh_vitamin_d (vitamin_d is synonym input only)
+    "vitamin d": "25oh_vitamin_d",
+    "vitamin_d": "25oh_vitamin_d",
+    "25-oh vitamin d": "25oh_vitamin_d",
+    "25 oh vitamin d": "25oh_vitamin_d",
+    "25-hydroxyvitamin d": "25oh_vitamin_d",
+    "25-hydroxy vitamin d": "25oh_vitamin_d",
+    "vitamin d, 25-hydroxy": "25oh_vitamin_d",
+    "vitamin d 25-hydroxy": "25oh_vitamin_d",
+    "vitamin d (25-oh)": "25oh_vitamin_d",
+    "25(oh)d": "25oh_vitamin_d",
+    "25(oh) vitamin d": "25oh_vitamin_d",
+    "calcidiol": "25oh_vitamin_d",
     # Homocysteine
     "homocysteine": "homocysteine",
     "homocyst(e)ine": "homocysteine",
-    # Insulin
-    "insulin": "insulin",
-    "insulin, fasting": "insulin",
+    # Fasting insulin → emit fasting_insulin (not insulin)
+    "insulin": "fasting_insulin",
+    "insulin fasting": "fasting_insulin",
+    "insulin, fasting": "fasting_insulin",
+    "fasting insulin": "fasting_insulin",
+    "serum insulin": "fasting_insulin",
+    "insulin, serum": "fasting_insulin",
     # BUN
     "bun": "bun",
     "blood urea nitrogen": "bun",
@@ -132,18 +143,83 @@ MARKER_ALIASES: dict[str, str] = {
     "co2": "co2",
     "carbon dioxide": "co2",
     "bicarbonate": "co2",
-    # eGFR
+    # eGFR (clinical / PhenoAge-adjacent key)
     "egfr": "egfr",
     "estimated gfr": "egfr",
     "gfr": "egfr",
-    # IGF-1
+    "ckd-epi egfr": "egfr",
+    "egfr (ckd-epi)": "egfr",
+    # IGF-1 → registry key igf1
     "igf-1": "igf1",
     "igf1": "igf1",
+    "igf 1": "igf1",
     "insulin-like growth factor 1": "igf1",
+    "insulin like growth factor 1": "igf1",
+    "somatomedin c": "igf1",
     # DHEA-S
     "dhea-s": "dhea_s",
+    "dhea s": "dhea_s",
+    "dheas": "dhea_s",
     "dhea sulfate": "dhea_s",
+    "dhea-sulfate": "dhea_s",
     "dehydroepiandrosterone sulfate": "dhea_s",
+    # ApoB (Quest/LabCorp)
+    "apob": "apob",
+    "apo b": "apob",
+    "apo b-100": "apob",
+    "apo-b": "apob",
+    "apolipoprotein b": "apob",
+    "apolipoprotein b-100": "apob",
+    "apolipoprotein b100": "apob",
+    # Lp(a) → clinical key lp_a (registry synonym lpa)
+    "lp(a)": "lp_a",
+    "lp a": "lp_a",
+    "lp-a": "lp_a",
+    "lpa": "lp_a",
+    "lipoprotein(a)": "lp_a",
+    "lipoprotein a": "lp_a",
+    "lipoprotein (a)": "lp_a",
+    # Cystatin C
+    "cystatin c": "cystatin_c",
+    "cystatin-c": "cystatin_c",
+    "serum cystatin c": "cystatin_c",
+    "cystatin c, serum": "cystatin_c",
+    # SHBG
+    "shbg": "shbg",
+    "sex hormone binding globulin": "shbg",
+    "sex hormone-binding globulin": "shbg",
+    # Free testosterone (clinical / hallmark key)
+    "free testosterone": "free_testosterone",
+    "testosterone free": "free_testosterone",
+    "testosterone, free": "free_testosterone",
+    "free t": "free_testosterone",
+    "bioavailable testosterone": "free_testosterone",
+    # GGT
+    "ggt": "ggt",
+    "gamma-gt": "ggt",
+    "gamma gt": "ggt",
+    "ggtp": "ggt",
+    "gamma-glutamyl transferase": "ggt",
+    "gamma glutamyl transferase": "ggt",
+    "gamma-glutamyltransferase": "ggt",
+    # Uric acid
+    "uric acid": "uric_acid",
+    "serum uric acid": "uric_acid",
+    "urate": "uric_acid",
+    "uric acid, serum": "uric_acid",
+    # Estradiol
+    "estradiol": "estradiol",
+    "e2": "estradiol",
+    "17-beta estradiol": "estradiol",
+    "17 beta estradiol": "estradiol",
+    "estradiol, serum": "estradiol",
+    # PSA → registry key psa_total
+    "psa": "psa_total",
+    "psa total": "psa_total",
+    "total psa": "psa_total",
+    "psa, total": "psa_total",
+    "prostate-specific antigen": "psa_total",
+    "prostate specific antigen": "psa_total",
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -168,9 +244,21 @@ OPTIMAL_RANGES: dict[str, tuple[float | None, float | None]] = {
     "testosterone": (500, 900),  # male reference
     "tsh": (1.0, 2.5),
     "ferritin": (50, 150),
-    "vitamin_d": (50, 80),
+    "25oh_vitamin_d": (50, 80),
+    "fasting_insulin": (2, 8),
     "homocysteine": (None, 9),
     "egfr": (90, None),
+    "apob": (None, 80),
+    "lp_a": (None, 30),
+    "cystatin_c": (0.5, 0.9),
+    "dhea_s": (100, 400),
+    "ggt": (None, 30),
+    "uric_acid": (3.5, 6.0),
+    "shbg": (20, 60),
+    "igf1": (100, 250),
+    "estradiol": (10, 40),
+    "free_testosterone": (50, 200),
+    "psa_total": (None, 2.5),
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -228,11 +316,13 @@ def _parse_line(line: str) -> dict | None:
     name_norm = _normalize_name(name_raw)
     canonical = MARKER_ALIASES.get(name_norm)
     if not canonical:
-        # Try partial match — check if any alias is contained in the normalized name
+        # Prefer longest alias match to avoid e.g. "insulin" stealing IGF-1 lines
+        best_alias = ""
         for alias, key in MARKER_ALIASES.items():
             if alias in name_norm or name_norm in alias:
-                canonical = key
-                break
+                if len(alias) > len(best_alias):
+                    best_alias = alias
+                    canonical = key
     if not canonical:
         return None
 

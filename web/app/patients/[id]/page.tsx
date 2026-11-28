@@ -313,7 +313,13 @@ export default function PatientPage() {
                   </div>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap justify-end">
+                <Link
+                  href={`/patients/${id}/report`}
+                  className="border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink)] hover:text-[var(--accent)] text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
+                >
+                  Clinical Report
+                </Link>
                 <Link
                   href={`/patients/${id}/upload`}
                   className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
