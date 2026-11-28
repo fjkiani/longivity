@@ -14,7 +14,7 @@ interface DemoRunnerProps {
 
 const ACCENT: Record<string, { pill: string; num: string; border: string; bg: string }> = {
   rose:    { pill: "bg-rose-100 text-rose-700 border-rose-200",    num: "bg-rose-500 text-white",    border: "border-rose-400",    bg: "bg-rose-50" },
-  violet:  { pill: "bg-violet-100 text-violet-700 border-violet-200", num: "bg-violet-500 text-white", border: "border-violet-400", bg: "bg-violet-50" },
+  violet:  { pill: "bg-emerald-100 text-emerald-700 border-emerald-200", num: "bg-emerald-500 text-white", border: "border-emerald-400", bg: "bg-emerald-50" },
   orange:  { pill: "bg-orange-100 text-orange-700 border-orange-200", num: "bg-orange-500 text-white", border: "border-orange-400", bg: "bg-orange-50" },
   sky:     { pill: "bg-sky-100 text-sky-700 border-sky-200",       num: "bg-sky-500 text-white",     border: "border-sky-400",     bg: "bg-sky-50" },
   emerald: { pill: "bg-emerald-100 text-emerald-700 border-emerald-200", num: "bg-emerald-500 text-white", border: "border-emerald-400", bg: "bg-emerald-50" },

@@ -1,31 +1,35 @@
 "use client";
 /**
  * /onboarding — 4-step wizard for new clinic setup.
- * Called after POST /api/v1/auth/register + POST /api/v1/onboarding/start.
- * URL: /onboarding?id={onboarding_id}
+ * URL: /onboarding?id={onboarding_id} (id optional — starts on demand)
  */
 import { Suspense, useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { onboardingApi, OnboardingStatus } from "@/lib/api";
+import { onboardingApi, patientsApi, OnboardingStatus, Patient } from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
 
-// ── Step definitions ──────────────────────────────────────────────────────────
 const STEPS = [
-  { id: "welcome",   label: "Welcome",           icon: "👋" },
-  { id: "seeding",   label: "Setting up",        icon: "⚙️" },
-  { id: "patients",  label: "Your first patient", icon: "🧬" },
-  { id: "ready",     label: "You're ready",       icon: "✅" },
+  { id: "welcome", label: "Welcome" },
+  { id: "seeding", label: "Setting up" },
+  { id: "patients", label: "Your first patient" },
+  { id: "ready", label: "You're ready" },
 ];
 
 const DEMO_PATIENTS = [
-  { name: "Marcus T.", condition: "T2D", phenoage: "73.6yr", accel: "+15.6yr", color: "text-red-600" },
-  { name: "Robert C.", condition: "CVD", phenoage: "81.5yr", accel: "+18.5yr", color: "text-orange-600" },
-  { name: "James L.",  condition: "Centenarian", phenoage: "48.2yr", accel: "−19.8yr", color: "text-emerald-600" },
+  { name: "Marcus T.", condition: "T2D", phenoage: "73.6yr", accel: "+15.6yr", color: "text-red-700" },
+  { name: "Robert C.", condition: "CVD", phenoage: "81.5yr", accel: "+18.5yr", color: "text-[var(--warn)]" },
+  { name: "James L.", condition: "Centenarian", phenoage: "48.2yr", accel: "−19.8yr", color: "text-[var(--accent)]" },
 ];
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-gray-400">Loading onboarding…</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-sm text-[var(--ink-muted)] clinic-shell">
+          Loading onboarding…
+        </div>
+      }
+    >
       <OnboardingWizard />
     </Suspense>
   );
@@ -34,35 +38,43 @@ export default function OnboardingPage() {
 function OnboardingWizard() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const onboardingId = searchParams.get("id");
+  const [activeOnboardingId, setActiveOnboardingId] = useState<string | null>(
+    searchParams.get("id")
+  );
 
   const [step, setStep] = useState(0);
   const [status, setStatus] = useState<OnboardingStatus | null>(null);
   const [error, setError] = useState("");
   const [completing, setCompleting] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [patients, setPatients] = useState<Patient[]>([]);
 
-  // Guard: must be authenticated
   useEffect(() => {
     if (!isAuthenticated()) {
       router.replace("/demo-login");
     }
   }, [router]);
 
-  // Poll seeding status when on step 1 (seeding)
   const pollStatus = useCallback(async () => {
-    if (!onboardingId) return;
+    if (!activeOnboardingId) return;
     try {
-      const s = await onboardingApi.getStatus(onboardingId);
+      const s = await onboardingApi.getStatus(activeOnboardingId);
       setStatus(s);
       if (s.status === "complete") {
-        setStep(2); // advance to "Your first patient"
+        setStep(2);
+        try {
+          const list = await patientsApi.list();
+          setPatients(list);
+        } catch {
+          /* patients may still be settling */
+        }
       } else if (s.status === "failed") {
-        setError(s.next_step);
+        setError(s.next_step || s.error || "Seeding failed");
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Status check failed");
     }
-  }, [onboardingId]);
+  }, [activeOnboardingId]);
 
   useEffect(() => {
     if (step !== 1) return;
@@ -72,15 +84,20 @@ function OnboardingWizard() {
   }, [step, pollStatus]);
 
   async function handleStart(seedDemo: boolean) {
+    setError("");
+    setStarting(true);
     try {
-      if (!onboardingId) {
-        // Already have an onboarding_id from register flow — just advance
-        setStep(1);
-        return;
+      let id = activeOnboardingId;
+      if (!id) {
+        const res = await onboardingApi.start("trial", seedDemo);
+        id = res.onboarding_id;
+        setActiveOnboardingId(id);
       }
       setStep(1);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Start failed");
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -96,91 +113,138 @@ function OnboardingWizard() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4 py-12">
-      <div className="w-full max-w-2xl">
+  async function openPatient(index: number) {
+    try {
+      let list = patients;
+      if (list.length === 0) {
+        list = await patientsApi.list();
+        setPatients(list);
+      }
+      const match =
+        list[index] ||
+        list.find((p) =>
+          DEMO_PATIENTS[index]?.name
+            .toLowerCase()
+            .startsWith(p.first_name.toLowerCase().slice(0, 4))
+        );
+      if (match) {
+        router.push(`/patients/${match.id}`);
+        return;
+      }
+      router.push("/patients");
+    } catch {
+      router.push("/patients");
+    }
+  }
 
-        {/* Progress bar */}
+  return (
+    <div className="min-h-screen clinic-shell atmosphere-mesh flex flex-col items-center justify-center px-4 py-12">
+      <div className="w-full max-w-2xl">
         <div className="flex items-center justify-between mb-10">
           {STEPS.map((s, i) => (
             <div key={s.id} className="flex items-center">
-              <div className={`flex items-center justify-center w-9 h-9 rounded-full text-sm font-bold border-2 transition-all ${
-                i < step ? "bg-emerald-500 border-emerald-500 text-white" :
-                i === step ? "bg-white border-emerald-500 text-emerald-600" :
-                "bg-white border-gray-200 text-gray-400"
-              }`}>
-                {i < step ? "✓" : s.icon}
+              <div
+                className={`flex items-center justify-center w-9 h-9 rounded-full text-sm font-bold border-2 transition-all ${
+                  i < step
+                    ? "bg-[var(--accent)] border-[var(--accent)] text-white"
+                    : i === step
+                      ? "bg-[var(--surface-elevated)] border-[var(--accent)] text-[var(--accent)]"
+                      : "bg-[var(--surface-elevated)] border-[var(--border)] text-[var(--ink-muted)]"
+                }`}
+              >
+                {i < step ? "✓" : i + 1}
               </div>
-              <span className={`ml-2 text-sm font-medium hidden sm:block ${
-                i === step ? "text-gray-900" : "text-gray-400"
-              }`}>{s.label}</span>
+              <span
+                className={`ml-2 text-sm font-medium hidden sm:block ${
+                  i === step ? "text-[var(--ink)]" : "text-[var(--ink-muted)]"
+                }`}
+              >
+                {s.label}
+              </span>
               {i < STEPS.length - 1 && (
-                <div className={`mx-3 h-0.5 w-8 sm:w-16 transition-all ${
-                  i < step ? "bg-emerald-500" : "bg-gray-200"
-                }`} />
+                <div
+                  className={`mx-3 h-0.5 w-8 sm:w-16 transition-all ${
+                    i < step ? "bg-[var(--accent)]" : "bg-[var(--border)]"
+                  }`}
+                />
               )}
             </div>
           ))}
         </div>
 
-        {/* Step content */}
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-8">
-
-          {/* Step 0: Welcome */}
+        <div className="clinic-panel p-8">
           {step === 0 && (
             <div className="text-center">
-              <div className="text-5xl mb-4">👋</div>
-              <h1 className="text-2xl font-black text-gray-900 mb-3">Welcome to Longevity</h1>
-              <p className="text-gray-600 mb-8 leading-relaxed">
-                We'll seed your clinic with 3 demo patients — a T2D archetype, a CVD archetype,
-                and a centenarian — so you can explore the full platform immediately.
-                Takes about 30 seconds.
+              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)] mb-3">
+                Clinic onboarding
+              </p>
+              <h1 className="font-display text-3xl font-semibold text-[var(--ink)] mb-3">
+                Welcome to Longevity
+              </h1>
+              <p className="text-[var(--ink-muted)] mb-8 leading-relaxed">
+                We&apos;ll seed your clinic with 3 demo patients — a T2D archetype, a CVD
+                archetype, and a centenarian — so you can explore the full platform
+                immediately. Takes about 30 seconds.
               </p>
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 <button
                   onClick={() => handleStart(true)}
-                  className="px-6 py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-colors"
+                  disabled={starting}
+                  className="px-6 py-3 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold rounded-xl transition-colors disabled:opacity-50"
                 >
-                  Set up with demo patients
+                  {starting ? "Starting…" : "Set up with demo patients"}
                 </button>
                 <button
                   onClick={() => router.push("/dashboard")}
-                  className="px-6 py-3 bg-white text-gray-600 font-medium rounded-xl border border-gray-200 hover:border-gray-400 transition-colors"
+                  className="px-6 py-3 bg-[var(--surface-elevated)] text-[var(--ink-muted)] font-medium rounded-xl border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors"
                 >
                   Skip — go to dashboard
                 </button>
               </div>
+              {error && (
+                <div className="mt-4 text-sm text-red-700 bg-red-50 rounded-lg p-3">{error}</div>
+              )}
             </div>
           )}
 
-          {/* Step 1: Seeding */}
           {step === 1 && (
             <div className="text-center">
-              <div className="text-5xl mb-4">⚙️</div>
-              <h2 className="text-xl font-black text-gray-900 mb-3">Setting up your clinic</h2>
-              <p className="text-gray-500 mb-8">Creating demo patients and biomarker panels…</p>
+              <h2 className="font-display text-2xl font-semibold text-[var(--ink)] mb-3">
+                Setting up your clinic
+              </h2>
+              <p className="text-[var(--ink-muted)] mb-8">
+                Creating demo patients and biomarker panels…
+              </p>
 
-              {/* Progress */}
               <div className="space-y-3 mb-8">
                 {DEMO_PATIENTS.map((p, i) => {
                   const created = status ? status.patients_created > i : false;
                   const active = status ? status.patients_created === i : i === 0;
                   return (
-                    <div key={p.name} className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
-                      created ? "border-emerald-200 bg-emerald-50" :
-                      active ? "border-blue-200 bg-blue-50" :
-                      "border-gray-100 bg-gray-50"
-                    }`}>
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
-                        created ? "bg-emerald-500 text-white" :
-                        active ? "bg-blue-500 text-white animate-pulse" :
-                        "bg-gray-200 text-gray-400"
-                      }`}>
+                    <div
+                      key={p.name}
+                      className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
+                        created
+                          ? "border-[var(--accent)]/30 bg-[var(--accent-soft)]"
+                          : active
+                            ? "border-[var(--border-strong)] bg-[var(--muted)]"
+                            : "border-[var(--border)] bg-[var(--surface)]"
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
+                          created
+                            ? "bg-[var(--accent)] text-white"
+                            : active
+                              ? "bg-[var(--accent-mid)] text-white animate-pulse"
+                              : "bg-[var(--muted)] text-[var(--ink-muted)]"
+                        }`}
+                      >
                         {created ? "✓" : active ? "…" : "○"}
                       </div>
                       <div className="flex-1 text-left">
-                        <span className="text-sm font-semibold text-gray-800">{p.name}</span>
-                        <span className="text-xs text-gray-500 ml-2">{p.condition}</span>
+                        <span className="text-sm font-semibold text-[var(--ink)]">{p.name}</span>
+                        <span className="text-xs text-[var(--ink-muted)] ml-2">{p.condition}</span>
                       </div>
                       <span className={`text-xs font-mono font-bold ${p.color}`}>{p.accel}</span>
                     </div>
@@ -189,51 +253,65 @@ function OnboardingWizard() {
               </div>
 
               {error && (
-                <div className="text-sm text-red-600 bg-red-50 rounded-lg p-3 mb-4">{error}</div>
+                <div className="text-sm text-red-700 bg-red-50 rounded-lg p-3 mb-4">{error}</div>
               )}
               {status?.status === "failed" && (
-                <button onClick={() => router.push("/dashboard")} className="text-sm text-gray-500 underline">
+                <button
+                  onClick={() => router.push("/dashboard")}
+                  className="text-sm text-[var(--ink-muted)] underline"
+                >
                   Skip to dashboard
                 </button>
               )}
             </div>
           )}
 
-          {/* Step 2: Your first patient */}
           {step === 2 && (
             <div>
               <div className="text-center mb-6">
-                <div className="text-5xl mb-3">🧬</div>
-                <h2 className="text-xl font-black text-gray-900 mb-2">Your demo patients are ready</h2>
-                <p className="text-gray-500 text-sm">Click a patient to run your first assessment.</p>
+                <h2 className="font-display text-2xl font-semibold text-[var(--ink)] mb-2">
+                  Your demo patients are ready
+                </h2>
+                <p className="text-[var(--ink-muted)] text-sm">
+                  Click a patient to open their chart and run an assessment.
+                </p>
               </div>
 
               <div className="space-y-3 mb-8">
-                {DEMO_PATIENTS.map((p) => (
-                  <div key={p.name} className="flex items-center justify-between p-4 rounded-xl border border-gray-200 hover:border-emerald-300 hover:bg-emerald-50 cursor-pointer transition-all group">
+                {DEMO_PATIENTS.map((p, i) => (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() => openPatient(i)}
+                    className="w-full flex items-center justify-between p-4 rounded-xl border border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer transition-all group text-left"
+                  >
                     <div>
-                      <p className="font-semibold text-gray-900 group-hover:text-emerald-700">{p.name}</p>
-                      <p className="text-xs text-gray-500">{p.condition} · PhenoAge {p.phenoage}</p>
+                      <p className="font-semibold text-[var(--ink)] group-hover:text-[var(--accent)]">
+                        {p.name}
+                      </p>
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        {p.condition} · PhenoAge {p.phenoage}
+                      </p>
                     </div>
                     <div className="text-right">
                       <span className={`text-sm font-mono font-bold ${p.color}`}>{p.accel}</span>
-                      <p className="text-xs text-gray-400">acceleration</p>
+                      <p className="text-xs text-[var(--ink-muted)]">acceleration</p>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
 
               <div className="flex gap-3">
                 <button
                   onClick={() => router.push("/dashboard")}
-                  className="flex-1 px-4 py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-colors"
+                  className="flex-1 px-4 py-3 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold rounded-xl transition-colors"
                 >
                   Go to dashboard →
                 </button>
                 <button
                   onClick={handleComplete}
                   disabled={completing}
-                  className="px-4 py-3 bg-white text-gray-600 font-medium rounded-xl border border-gray-200 hover:border-gray-400 transition-colors disabled:opacity-50"
+                  className="px-4 py-3 bg-[var(--surface-elevated)] text-[var(--ink-muted)] font-medium rounded-xl border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors disabled:opacity-50"
                 >
                   {completing ? "Saving…" : "Mark complete"}
                 </button>
@@ -241,13 +319,13 @@ function OnboardingWizard() {
             </div>
           )}
 
-          {/* Step 3: Ready */}
           {step === 3 && (
             <div className="text-center">
-              <div className="text-5xl mb-4">✅</div>
-              <h2 className="text-xl font-black text-gray-900 mb-3">You're ready</h2>
-              <p className="text-gray-600 mb-8 leading-relaxed">
-                Your clinic is set up. Complete these 4 steps to get the most out of Longevity.
+              <h2 className="font-display text-2xl font-semibold text-[var(--ink)] mb-3">
+                You&apos;re ready
+              </h2>
+              <p className="text-[var(--ink-muted)] mb-8 leading-relaxed">
+                Your clinic is set up. Complete these steps to get the most out of Longevity.
               </p>
 
               <div className="space-y-3 mb-8 text-left">
@@ -257,15 +335,28 @@ function OnboardingWizard() {
                   { label: "Run your first assessment", done: false },
                   { label: "Generate a test order", done: false },
                 ].map((item) => (
-                  <div key={item.label} className={`flex items-center gap-3 p-3 rounded-xl border ${
-                    item.done ? "border-emerald-200 bg-emerald-50" : "border-gray-100"
-                  }`}>
-                    <div className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
-                      item.done ? "bg-emerald-500 text-white" : "bg-gray-200 text-gray-400"
-                    }`}>
+                  <div
+                    key={item.label}
+                    className={`flex items-center gap-3 p-3 rounded-xl border ${
+                      item.done
+                        ? "border-[var(--accent)]/30 bg-[var(--accent-soft)]"
+                        : "border-[var(--border)]"
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
+                        item.done
+                          ? "bg-[var(--accent)] text-white"
+                          : "bg-[var(--muted)] text-[var(--ink-muted)]"
+                      }`}
+                    >
                       {item.done ? "✓" : "○"}
                     </div>
-                    <span className={`text-sm font-medium ${item.done ? "text-emerald-700" : "text-gray-600"}`}>
+                    <span
+                      className={`text-sm font-medium ${
+                        item.done ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"
+                      }`}
+                    >
                       {item.label}
                     </span>
                   </div>
@@ -274,7 +365,7 @@ function OnboardingWizard() {
 
               <button
                 onClick={() => router.push("/dashboard")}
-                className="w-full px-6 py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-colors"
+                className="w-full px-6 py-3 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold rounded-xl transition-colors"
               >
                 Go to dashboard →
               </button>

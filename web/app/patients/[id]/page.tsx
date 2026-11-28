@@ -2,7 +2,16 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { patientsApi, panelsApi, assessmentApi, Patient, Panel, Assessment } from "@/lib/api";
+import {
+  patientsApi,
+  panelsApi,
+  assessmentApi,
+  agentAssessApi,
+  nutritionApi,
+  Patient,
+  Panel,
+  Assessment,
+} from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
 import Sidebar from "@/components/Sidebar";
 import BiomarkerTable from "@/components/BiomarkerTable";
@@ -14,7 +23,40 @@ import IntelligencePanel from "@/components/IntelligencePanel";
 import PatientTimeline from "@/components/PatientTimeline";
 import ClinicMessage, { isUnauthorizedMessage } from "@/components/ClinicMessage";
 
-type Tab = "overview" | "biomarkers" | "assessment" | "trends" | "nof1";
+type Tab = "overview" | "biomarkers" | "assessment" | "trends" | "nof1" | "agent" | "nutrition";
+
+const WEARABLE_PRESETS: Record<string, Record<string, number>> = {
+  blank: {},
+  athletic: { hrv_rmssd: 65, resting_hr: 52, vo2max: 48, sleep_score: 88, steps: 12000 },
+  sedentary: { hrv_rmssd: 28, resting_hr: 78, vo2max: 28, sleep_score: 62, steps: 3200 },
+};
+
+const DIET_PRESETS: Record<string, string[]> = {
+  mediterranean: ["salmon", "olive_oil", "blueberries", "walnuts", "broccoli", "spinach", "green_tea"],
+  standard_american: ["beef", "white_bread", "cheese", "potato_chips"],
+  longevity_optimized: [
+    "blueberries",
+    "broccoli",
+    "salmon",
+    "green_tea",
+    "walnuts",
+    "turmeric",
+    "fermented_foods",
+    "dark_chocolate",
+    "extra_virgin_olive_oil",
+  ],
+};
+
+function formatAny(v: unknown): string {
+  if (v == null) return "—";
+  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return v.map(formatAny).join(", ");
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return String(v);
+  }
+}
 
 export default function PatientPage() {
   const { id } = useParams<{ id: string }>();
@@ -31,6 +73,18 @@ export default function PatientPage() {
   const [nof1Loading, setNof1Loading] = useState(false);
   const [nof1Compound, setNof1Compound] = useState("berberine");
   const [error, setError] = useState("");
+  const [selectedPanelIdx, setSelectedPanelIdx] = useState(0);
+
+  // Multi-agent
+  const [agentResult, setAgentResult] = useState<any>(null);
+  const [agentLoading, setAgentLoading] = useState(false);
+  const [wearablePreset, setWearablePreset] = useState<keyof typeof WEARABLE_PRESETS>("athletic");
+
+  // Nutrition
+  const [nutritionResult, setNutritionResult] = useState<any>(null);
+  const [nutritionLoading, setNutritionLoading] = useState(false);
+  const [dietPreset, setDietPreset] = useState<keyof typeof DIET_PRESETS>("mediterranean");
+  const [compoundDetail, setCompoundDetail] = useState<any>(null);
 
   useEffect(() => {
     if (!isAuthenticated()) { router.replace("/demo-login"); return; }
@@ -42,6 +96,7 @@ export default function PatientPage() {
       .then(([p, pnls]) => {
         setPatient(p);
         setPanels(pnls);
+        setSelectedPanelIdx(0);
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
@@ -89,6 +144,51 @@ export default function PatientPage() {
     }
   }
 
+  async function runAgentAssess() {
+    setAgentLoading(true);
+    setError("");
+    try {
+      const latest = panels[0];
+      const biomarkers: Record<string, number> = {};
+      (latest?.values || []).forEach((v) => {
+        biomarkers[v.marker_key] = v.value;
+      });
+      const wearables = WEARABLE_PRESETS[wearablePreset];
+      const result = await agentAssessApi.run({
+        patient_id: id,
+        age: patient?.age ?? undefined,
+        sex: patient?.sex ?? undefined,
+        biomarkers,
+        wearables: Object.keys(wearables).length ? wearables : null,
+      });
+      setAgentResult(result);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setAgentLoading(false);
+    }
+  }
+
+  async function runNutrition(preset?: keyof typeof DIET_PRESETS) {
+    const key = preset || dietPreset;
+    setDietPreset(key);
+    setNutritionLoading(true);
+    setError("");
+    setCompoundDetail(null);
+    try {
+      const result = await nutritionApi.analyzeDiet(
+        DIET_PRESETS[key],
+        patient?.age,
+        patient?.sex === "male" || patient?.sex === "female" ? patient.sex : null
+      );
+      setNutritionResult(result);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setNutritionLoading(false);
+    }
+  }
+
   function handleTabChange(t: Tab) {
     setTab(t);
     if (t === "assessment") loadAssessment();
@@ -99,25 +199,14 @@ export default function PatientPage() {
   }
 
   const latestPanel = panels[0] || null;
+  const selectedPanel = panels[selectedPanelIdx] || latestPanel;
   const phenoResult = assessment?.phenoage_result;
   const age = patient?.age || 45;
 
-  // Build trend data for key markers
   const trendMarkers = [
-    "albumin",
-    "creatinine",
-    "glucose",
-    "glucose_mg_dl",
-    "crp",
-    "ldl",
-    "hdl",
-    "hba1c",
-    "fasting_insulin",
-    "triglycerides",
-    "25oh_vitamin_d",
-    "rdw",
-    "lymphocyte_percent",
-    "apob",
+    "albumin", "creatinine", "glucose", "glucose_mg_dl", "crp", "ldl", "hdl",
+    "hba1c", "fasting_insulin", "triglycerides", "25oh_vitamin_d", "rdw",
+    "lymphocyte_percent", "apob",
   ];
   const trendData: Record<string, { date: string; value: number }[]> = {};
   [...panels].reverse().forEach((panel) => {
@@ -167,6 +256,8 @@ export default function PatientPage() {
     { key: "assessment", label: "Assessment" },
     { key: "trends", label: "Trends" },
     { key: "nof1", label: "N-of-1 Trial" },
+    { key: "agent", label: "Multi-Agent" },
+    { key: "nutrition", label: "Nutrition" },
   ];
 
   const compoundOptions = Array.from(
@@ -181,6 +272,14 @@ export default function PatientPage() {
     ])
   );
 
+  const bioAge = agentResult?.biological_age || agentResult?.phenoage_result || agentResult?.phenoage_analysis;
+  const cardio = agentResult?.cardiovascular_risk;
+  const wearable = agentResult?.wearable_summary || agentResult?.wearable_result;
+  const gaps = agentResult?.gaps || agentResult?.detected_gaps;
+  const completeness = agentResult?.completeness || agentResult?.data_completeness;
+  const pipelineHealth = agentResult?.pipeline_health;
+  const auditLog = agentResult?.audit_log;
+
   return (
     <div className="flex h-screen clinic-shell">
       <Sidebar />
@@ -194,7 +293,6 @@ export default function PatientPage() {
             <span className="text-[var(--ink)] font-medium">{patient.first_name} {patient.last_name}</span>
           </div>
 
-          {/* Patient header */}
           <div className="clinic-panel p-5 mb-6">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-4">
@@ -225,7 +323,6 @@ export default function PatientPage() {
               </div>
             </div>
 
-            {/* Quick stats */}
             <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-[var(--border)]">
               <div>
                 <div className="text-xs text-[var(--ink-muted)] mb-0.5">Lab Panels</div>
@@ -249,9 +346,9 @@ export default function PatientPage() {
               <button
                 key={t.key}
                 onClick={() => handleTabChange(t.key)}
-                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
+                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all whitespace-nowrap px-2 ${
                   tab === t.key
-                    ? "bg-green-600 text-white"
+                    ? "bg-[var(--accent)] text-white"
                     : "text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--muted)]"
                 }`}
               >
@@ -260,7 +357,7 @@ export default function PatientPage() {
             ))}
             <Link
               href={`/patients/${id}/test-orders`}
-              className="flex-1 py-2 text-sm font-medium rounded-lg transition-all text-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--muted)] border border-dashed border-gray-300"
+              className="flex-1 py-2 text-sm font-medium rounded-lg transition-all text-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--muted)] border border-dashed border-[var(--border)] whitespace-nowrap px-2"
             >
               Test Orders
             </Link>
@@ -272,7 +369,6 @@ export default function PatientPage() {
             </div>
           )}
 
-          {/* Tab content */}
           {tab === "overview" && (
             <div className="space-y-8">
               {panels.length === 0 && (
@@ -304,18 +400,24 @@ export default function PatientPage() {
                 />
               ) : (
                 <div className="clinic-panel">
-                  {/* Panel selector */}
                   <div className="px-4 py-3 border-b border-[var(--border)] flex gap-2 overflow-x-auto">
                     {panels.map((panel, i) => (
-                      <div key={panel.id} className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border ${
-                        i === 0 ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--border)]" : "bg-[var(--muted)] text-[var(--ink-muted)] border-[var(--border)]"
-                      }`}>
+                      <button
+                        key={panel.id}
+                        type="button"
+                        onClick={() => setSelectedPanelIdx(i)}
+                        className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                          i === selectedPanelIdx
+                            ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40"
+                            : "bg-[var(--muted)] text-[var(--ink-muted)] border-[var(--border)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
                         {formatDate(panel.drawn_at)}
                         <span className="ml-1 text-[var(--ink-muted)]">({panel.values.length})</span>
-                      </div>
+                      </button>
                     ))}
                   </div>
-                  <BiomarkerTable values={latestPanel?.values || []} />
+                  <BiomarkerTable values={selectedPanel?.values || []} />
                 </div>
               )}
             </div>
@@ -394,7 +496,6 @@ export default function PatientPage() {
                     </div>
                   </div>
 
-                  {/* Hallmarks */}
                   {assessment.hallmark_result && (
                     <div className="clinic-panel p-4">
                       <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">Hallmarks of Aging</h3>
@@ -413,7 +514,6 @@ export default function PatientPage() {
                     </div>
                   )}
 
-                  {/* Compound recs */}
                   <div className="clinic-panel p-4">
                     <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">
                       Compound Recommendations
@@ -444,7 +544,6 @@ export default function PatientPage() {
                 />
               ) : (
                 <>
-                  {/* PhenoAge trajectory */}
                   {longitudinal?.phenoage_trajectory && (
                     <div className="clinic-panel p-4">
                       <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">PhenoAge Trajectory</h3>
@@ -457,12 +556,11 @@ export default function PatientPage() {
                         unit="yrs"
                         refLow={age - 2}
                         refHigh={age + 2}
-                        color="#8b5cf6"
+                        color="#0d6b56"
                       />
                     </div>
                   )}
 
-                  {/* Per-marker trends */}
                   <div className="grid grid-cols-2 gap-4">
                     {trendMarkers
                       .filter((mk) => (trendData[mk]?.length || 0) >= 2)
@@ -478,6 +576,7 @@ export default function PatientPage() {
                             unit={refVals?.unit || undefined}
                             refLow={refVals?.ref_low}
                             refHigh={refVals?.ref_high}
+                            color="#0d6b56"
                           />
                         );
                       })}
@@ -542,18 +641,29 @@ export default function PatientPage() {
                     : phases
                       ? Object.entries(phases).map(([k, v]) => ({ name: k, ...(v as any) }))
                       : [];
+                  const dose =
+                    nof1.dose || nof1.dose_info || nof1.protocol?.dose || nof1.recommended_dose;
+                  const expectedDeltas =
+                    nof1.expected_biomarker_deltas ||
+                    nof1.expected_deltas ||
+                    nof1.biomarker_deltas ||
+                    nof1.endpoints?.expected_deltas;
+                  const mrAnchor =
+                    nof1.mr_causal_anchor || nof1.mr_anchor || nof1.causal_anchor;
+                  const stopping =
+                    nof1.stopping_criteria || nof1.safety_stopping_criteria || nof1.stop_rules;
                   return (
                 <div className="clinic-panel p-5 space-y-4">
                   <div className="flex flex-wrap gap-3 text-sm">
                     <span className="px-2.5 py-1 rounded-full bg-[var(--muted)] text-[var(--ink)] font-mono text-xs">
                       {nof1.trial_id || nof1.protocol_id || "protocol"}
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+                    <span className="px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium">
                       {(nof1.compound_id || nof1Compound || "").replace(/_/g, " ")}
                     </span>
                     {evidenceTier && (
                       <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium">
-                        {evidenceTier}
+                        {formatAny(evidenceTier)}
                       </span>
                     )}
                     {designType && (
@@ -567,6 +677,70 @@ export default function PatientPage() {
                       </span>
                     )}
                   </div>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div className="border border-[var(--border)] rounded-lg p-3">
+                      <div className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-1">Dose</div>
+                      <div className="text-sm text-[var(--ink)]">
+                        {typeof dose === "string"
+                          ? dose
+                          : dose
+                            ? [dose.range_mg && `${dose.range_mg} mg`, dose.frequency, dose.dose, dose.amount]
+                                .filter(Boolean)
+                                .join(" · ") || formatAny(dose)
+                            : "See protocol details"}
+                      </div>
+                    </div>
+                    <div className="border border-[var(--border)] rounded-lg p-3">
+                      <div className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-1">MR Causal Anchor</div>
+                      <div className="text-sm text-[var(--ink)]">
+                        {typeof mrAnchor === "string"
+                          ? mrAnchor
+                          : mrAnchor
+                            ? [mrAnchor.citation, mrAnchor.clock, mrAnchor.p_value != null && `p=${mrAnchor.p_value}`]
+                                .filter(Boolean)
+                                .join(" · ") || formatAny(mrAnchor)
+                            : "Not specified"}
+                      </div>
+                    </div>
+                    <div className="border border-[var(--border)] rounded-lg p-3">
+                      <div className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-1">Expected Biomarker Deltas</div>
+                      <div className="text-sm text-[var(--ink)] space-y-1">
+                        {Array.isArray(expectedDeltas) ? (
+                          expectedDeltas.map((d: any, i: number) => (
+                            <div key={i}>
+                              {typeof d === "string"
+                                ? d
+                                : `${d.marker || d.biomarker || d.key || "marker"}: ${d.delta || d.expected || formatAny(d)}`}
+                            </div>
+                          ))
+                        ) : expectedDeltas && typeof expectedDeltas === "object" ? (
+                          Object.entries(expectedDeltas).map(([k, v]) => (
+                            <div key={k}>{k.replace(/_/g, " ")}: {formatAny(v)}</div>
+                          ))
+                        ) : (
+                          <span className="text-[var(--ink-muted)]">Not specified</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="border border-[var(--border)] rounded-lg p-3">
+                      <div className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-1">Stopping Criteria</div>
+                      <div className="text-sm text-[var(--ink)]">
+                        {Array.isArray(stopping) ? (
+                          <ul className="list-disc pl-4 space-y-1">
+                            {stopping.map((s: any, i: number) => (
+                              <li key={i}>{typeof s === "string" ? s : s.rule || s.message || formatAny(s)}</li>
+                            ))}
+                          </ul>
+                        ) : stopping ? (
+                          formatAny(stopping)
+                        ) : (
+                          <span className="text-[var(--ink-muted)]">Not specified</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   {phaseList.length > 0 && (
                     <div className="grid sm:grid-cols-2 gap-3">
                       {phaseList.map((phase: any, i: number) => (
@@ -613,9 +787,12 @@ export default function PatientPage() {
                       </ul>
                     </div>
                   )}
-                  <pre className="text-xs bg-[var(--muted)] border border-[var(--border)] rounded-lg p-3 overflow-auto max-h-80 text-[var(--ink)]">
-                    {JSON.stringify(nof1, null, 2)}
-                  </pre>
+                  <details className="text-xs text-[var(--ink-muted)]">
+                    <summary className="cursor-pointer hover:text-[var(--ink)] font-medium">Raw JSON</summary>
+                    <pre className="mt-2 text-xs bg-[var(--muted)] border border-[var(--border)] rounded-lg p-3 overflow-auto max-h-80 text-[var(--ink)]">
+                      {JSON.stringify(nof1, null, 2)}
+                    </pre>
+                  </details>
                 </div>
                   );
                 })()
@@ -624,6 +801,341 @@ export default function PatientPage() {
                   title="No N-of-1 protocol yet"
                   body="Select a compound above, then generate a 20-week ABAB crossover protocol."
                 />
+              )}
+            </div>
+          )}
+
+          {tab === "agent" && (
+            <div className="space-y-4">
+              <div className="clinic-panel p-4">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--ink)]">Multi-Agent Assessment</h3>
+                    <p className="text-xs text-[var(--ink-muted)] mt-1">
+                      6-agent LangGraph pipeline on <code className="font-mono">/api/v1/longevity/agent/assess</code>.
+                      Uses latest panel biomarkers + age/sex + optional wearables.
+                    </p>
+                  </div>
+                  <div className="flex gap-2 items-center flex-wrap">
+                    <select
+                      value={wearablePreset}
+                      onChange={(e) => setWearablePreset(e.target.value as keyof typeof WEARABLE_PRESETS)}
+                      className="text-sm border border-[var(--border)] rounded-lg px-3 py-2 bg-[var(--surface-elevated)]"
+                    >
+                      <option value="blank">Wearables: blank</option>
+                      <option value="athletic">Wearables: athletic</option>
+                      <option value="sedentary">Wearables: sedentary</option>
+                    </select>
+                    <button
+                      onClick={runAgentAssess}
+                      disabled={agentLoading}
+                      className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-sm font-semibold px-4 py-2 rounded-lg"
+                    >
+                      {agentLoading ? "Running…" : "Run Multi-Agent"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {!latestPanel && (
+                <ClinicMessage
+                  title="Needs a lab panel"
+                  body="Upload labs first so the agent pipeline has biomarker input."
+                  actionHref={`/patients/${id}/upload`}
+                  actionLabel="Upload labs"
+                />
+              )}
+
+              {agentLoading && (
+                <ClinicMessage loading title="Running multi-agent pipeline…" body="biomarker → genetics → cardiovascular → longitudinal → gaps → report." />
+              )}
+
+              {agentResult && !agentLoading && (
+                <div className="space-y-4">
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="clinic-panel p-4">
+                      <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Biological Age</h4>
+                      <div className="font-display text-2xl font-semibold text-[var(--ink)]">
+                        {bioAge?.phenoage_estimate?.toFixed?.(1) ??
+                          bioAge?.estimate?.toFixed?.(1) ??
+                          bioAge?.biological_age?.toFixed?.(1) ??
+                          formatAny(bioAge?.phenoage_estimate ?? bioAge)}
+                        <span className="text-sm font-normal text-[var(--ink-muted)] ml-1">yr</span>
+                      </div>
+                      {(bioAge?.age_acceleration != null || bioAge?.phenoage_acceleration != null) && (
+                        <p className="text-sm text-[var(--ink-muted)] mt-1">
+                          Acceleration:{" "}
+                          <span className="font-semibold text-[var(--ink)]">
+                            {((bioAge.age_acceleration ?? bioAge.phenoage_acceleration) > 0 ? "+" : "")}
+                            {(bioAge.age_acceleration ?? bioAge.phenoage_acceleration).toFixed?.(1)} yr
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                    <div className="clinic-panel p-4">
+                      <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Cardiovascular Risk</h4>
+                      <div className="text-sm text-[var(--ink)] space-y-1">
+                        {cardio ? (
+                          <>
+                            <div>ASCVD: <strong>{formatAny(cardio.ascvd_10yr_risk ?? cardio.risk_pct ?? cardio.tier)}</strong></div>
+                            {cardio.risk_category && <div>Category: {formatAny(cardio.risk_category)}</div>}
+                            {cardio.summary && <p className="text-[var(--ink-muted)] text-xs mt-1">{formatAny(cardio.summary)}</p>}
+                          </>
+                        ) : (
+                          <span className="text-[var(--ink-muted)]">No cardiovascular block returned</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="clinic-panel p-4">
+                    <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Wearable Summary</h4>
+                    {wearable ? (
+                      <div className="grid sm:grid-cols-3 gap-2 text-sm">
+                        {Object.entries(wearable.scored_metrics || wearable).slice(0, 9).map(([k, v]) => (
+                          <div key={k} className="rounded-lg border border-[var(--border)] p-2">
+                            <div className="text-xs text-[var(--ink-muted)]">{k.replace(/_/g, " ")}</div>
+                            <div className="font-medium text-[var(--ink)]">
+                              {typeof v === "object" && v !== null
+                                ? formatAny((v as any).tier || (v as any).value || v)
+                                : formatAny(v)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-[var(--ink-muted)]">No wearable data scored (blank preset or unavailable).</p>
+                    )}
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="clinic-panel p-4">
+                      <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Gaps</h4>
+                      <div className="text-sm text-[var(--ink)]">
+                        {Array.isArray(gaps) ? (
+                          <ul className="list-disc pl-4 space-y-1">
+                            {gaps.slice(0, 12).map((g: any, i: number) => (
+                              <li key={i}>{typeof g === "string" ? g : g.marker || g.gap || formatAny(g)}</li>
+                            ))}
+                          </ul>
+                        ) : gaps ? (
+                          <pre className="text-xs overflow-auto max-h-40">{JSON.stringify(gaps, null, 2)}</pre>
+                        ) : (
+                          <span className="text-[var(--ink-muted)]">No gaps reported</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="clinic-panel p-4">
+                      <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Completeness</h4>
+                      <div className="text-sm text-[var(--ink)]">
+                        {completeness ? (
+                          typeof completeness === "number" ? (
+                            <span className="font-display text-2xl font-semibold">{completeness}</span>
+                          ) : (
+                            <div className="space-y-1">
+                              {completeness.score != null && <div>Score: <strong>{formatAny(completeness.score)}</strong></div>}
+                              {completeness.data_completeness_score != null && (
+                                <div>Score: <strong>{formatAny(completeness.data_completeness_score)}</strong></div>
+                              )}
+                              {completeness.recommendation && <p className="text-xs text-[var(--ink-muted)]">{completeness.recommendation}</p>}
+                              {!completeness.score && !completeness.data_completeness_score && !completeness.recommendation && (
+                                <pre className="text-xs overflow-auto max-h-40">{JSON.stringify(completeness, null, 2)}</pre>
+                              )}
+                            </div>
+                          )
+                        ) : agentResult?.data_completeness_score != null ? (
+                          <span className="font-display text-2xl font-semibold">{agentResult.data_completeness_score}</span>
+                        ) : (
+                          <span className="text-[var(--ink-muted)]">Not reported</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="clinic-panel p-4">
+                    <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Pipeline Health</h4>
+                    {pipelineHealth ? (
+                      <pre className="text-xs overflow-auto max-h-40 text-[var(--ink)]">{JSON.stringify(pipelineHealth, null, 2)}</pre>
+                    ) : (
+                      <p className="text-sm text-[var(--ink-muted)]">No pipeline health payload</p>
+                    )}
+                  </div>
+
+                  <div className="clinic-panel p-4">
+                    <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Audit Log</h4>
+                    {Array.isArray(auditLog) && auditLog.length > 0 ? (
+                      <ul className="space-y-2 text-sm">
+                        {auditLog.map((entry: any, i: number) => (
+                          <li key={i} className="border border-[var(--border)] rounded-lg p-2">
+                            <span className="font-medium text-[var(--ink)]">
+                              {entry.agent || entry.step || entry.name || `step ${i + 1}`}
+                            </span>
+                            <span className="text-[var(--ink-muted)] ml-2 text-xs">
+                              {entry.status || entry.message || formatAny(entry).slice(0, 120)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-[var(--ink-muted)]">No audit log</p>
+                    )}
+                  </div>
+
+                  <details className="text-xs text-[var(--ink-muted)]">
+                    <summary className="cursor-pointer hover:text-[var(--ink)]">Raw agent response</summary>
+                    <pre className="mt-2 bg-[var(--muted)] border border-[var(--border)] rounded-lg p-3 overflow-auto max-h-80">
+                      {JSON.stringify(agentResult, null, 2)}
+                    </pre>
+                  </details>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "nutrition" && (
+            <div className="space-y-4">
+              <div className="clinic-panel p-4">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[var(--ink)]">Dietary Longevity Analysis</h3>
+                    <p className="text-xs text-[var(--ink-muted)] mt-1">
+                      Maps foods → compounds → hallmark coverage. Choose a diet preset to analyze.
+                    </p>
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    {(Object.keys(DIET_PRESETS) as Array<keyof typeof DIET_PRESETS>).map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => runNutrition(key)}
+                        disabled={nutritionLoading}
+                        className={`text-xs font-semibold px-3 py-2 rounded-lg border transition-colors ${
+                          dietPreset === key && nutritionResult
+                            ? "bg-[var(--accent)] text-white border-[var(--accent)]"
+                            : "bg-[var(--surface-elevated)] text-[var(--ink)] border-[var(--border)] hover:border-[var(--accent)]"
+                        }`}
+                      >
+                        {key.replace(/_/g, " ")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {nutritionLoading && (
+                <ClinicMessage loading title="Analyzing diet…" body="Scoring hallmark coverage and priority supplements." />
+              )}
+
+              {nutritionResult && !nutritionLoading && (
+                <div className="space-y-4">
+                  <div className="grid sm:grid-cols-3 gap-4">
+                    <div className="clinic-panel p-4 text-center">
+                      <div className="text-xs text-[var(--ink-muted)] mb-1">Dietary Score</div>
+                      <div className="font-display text-3xl font-semibold text-[var(--accent)]">
+                        {Math.round((nutritionResult.overall_dietary_score || 0) * 100)}
+                      </div>
+                    </div>
+                    <div className="clinic-panel p-4 text-center">
+                      <div className="text-xs text-[var(--ink-muted)] mb-1">Tier</div>
+                      <div className="font-display text-xl font-semibold text-[var(--ink)]">
+                        {nutritionResult.overall_tier || "—"}
+                      </div>
+                    </div>
+                    <div className="clinic-panel p-4 text-center">
+                      <div className="text-xs text-[var(--ink-muted)] mb-1">Compounds</div>
+                      <div className="font-display text-xl font-semibold text-[var(--ink)]">
+                        {nutritionResult.compound_count ?? nutritionResult.active_compounds?.length ?? 0}
+                      </div>
+                    </div>
+                  </div>
+
+                  {nutritionResult.active_compounds?.length > 0 && (
+                    <div className="clinic-panel p-4">
+                      <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Active Compounds</h4>
+                      <div className="flex flex-wrap gap-2">
+                        {nutritionResult.active_compounds.map((c: string) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() =>
+                              nutritionApi.getCompound(c).then(setCompoundDetail).catch((e) => setError(e.message))
+                            }
+                            className="px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors"
+                          >
+                            {c.replace(/_/g, " ")}
+                          </button>
+                        ))}
+                      </div>
+                      {compoundDetail && (
+                        <div className="mt-3 rounded-lg border border-[var(--border)] p-3 text-sm">
+                          <div className="font-semibold text-[var(--ink)] mb-1">
+                            {compoundDetail.display_name || compoundDetail.id || "Compound"}
+                          </div>
+                          <pre className="text-xs text-[var(--ink-muted)] overflow-auto max-h-40">
+                            {JSON.stringify(compoundDetail, null, 2)}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {nutritionResult.hallmark_scores && (
+                    <div className="clinic-panel p-4">
+                      <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-3">Hallmark Coverage</h4>
+                      <div className="space-y-2">
+                        {Object.entries(nutritionResult.hallmark_scores).map(([hm, info]: [string, any]) => {
+                          const score = typeof info === "number" ? info : info?.score ?? 0;
+                          const tier = typeof info === "object" ? info?.tier : null;
+                          return (
+                            <div key={hm}>
+                              <div className="flex justify-between text-xs mb-1">
+                                <span className="font-medium text-[var(--ink)]">{hm.replace(/_/g, " ")}</span>
+                                <span className="text-[var(--ink-muted)]">
+                                  {Math.round(score * 100)}%{tier ? ` · ${tier}` : ""}
+                                </span>
+                              </div>
+                              <div className="h-2 bg-[var(--muted)] rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-[var(--accent)] rounded-full"
+                                  style={{ width: `${Math.min(100, Math.round(score * 100))}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {nutritionResult.gap_analysis?.priority_supplements?.length > 0 && (
+                    <div className="clinic-panel p-4">
+                      <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Priority Supplements</h4>
+                      <ul className="space-y-2 text-sm">
+                        {nutritionResult.gap_analysis.priority_supplements.map((s: any, i: number) => (
+                          <li key={i} className="border border-[var(--border)] rounded-lg p-2">
+                            {typeof s === "string" ? s : (
+                              <>
+                                <span className="font-medium text-[var(--ink)]">
+                                  {s.compound || s.name || s.supplement || "Supplement"}
+                                </span>
+                                {s.reason || s.rationale ? (
+                                  <span className="text-[var(--ink-muted)]"> — {s.reason || s.rationale}</span>
+                                ) : null}
+                              </>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <details className="text-xs text-[var(--ink-muted)]">
+                    <summary className="cursor-pointer hover:text-[var(--ink)]">Raw nutrition response</summary>
+                    <pre className="mt-2 bg-[var(--muted)] border border-[var(--border)] rounded-lg p-3 overflow-auto max-h-80">
+                      {JSON.stringify(nutritionResult, null, 2)}
+                    </pre>
+                  </details>
+                </div>
               )}
             </div>
           )}

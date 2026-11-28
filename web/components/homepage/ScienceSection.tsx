@@ -85,7 +85,7 @@ const LIMITS = [
 const STATS = [
   { value: 4,   suffix: "",  label: "MR-Validated compounds",  color: "text-emerald-400" },
   { value: 8,   suffix: "",  label: "Published source anchors", color: "text-blue-400" },
-  { value: 218, suffix: "",  label: "Tests passing",            color: "text-violet-400" },
+  { value: 218, suffix: "",  label: "Tests passing",            color: "text-emerald-400" },
   { value: 315, suffix: "",  label: "Biomarkers in registry",   color: "text-sky-400" },
 ];
 

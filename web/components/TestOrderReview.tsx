@@ -19,7 +19,7 @@ const priorityConfig = {
 const tierConfig = {
   tier_1: { label: "Baseline", className: "bg-green-100 text-green-700" },
   tier_2: { label: "Expanded", className: "bg-blue-100 text-blue-700" },
-  tier_3: { label: "Specialty", className: "bg-purple-100 text-purple-700" },
+  tier_3: { label: "Specialty", className: "bg-[var(--accent-soft)] text-[var(--accent)]" },
 };
 
 export function TestOrderReview({ patientId, order, onApproved, onCancel }: Props) {
@@ -154,7 +154,7 @@ export function TestOrderReview({ patientId, order, onApproved, onCancel }: Prop
               onClick={() =>
                 setSelectedPanels(new Set(order.recommended_panels.map((p) => p.panel_id)))
               }
-              className="text-xs text-blue-600 hover:underline"
+              className="text-xs text-[var(--accent)] hover:underline"
             >
               Select all
             </button>
@@ -190,7 +190,7 @@ export function TestOrderReview({ patientId, order, onApproved, onCancel }: Prop
           onChange={(e) => setNotes(e.target.value)}
           rows={2}
           placeholder="Add notes for this order..."
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
         />
       </div>
 
@@ -211,7 +211,7 @@ export function TestOrderReview({ patientId, order, onApproved, onCancel }: Prop
         <button
           onClick={handleApprove}
           disabled={approving || selectedPanels.size === 0}
-          className="px-5 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-5 py-2 text-sm font-medium text-white bg-[var(--accent)] rounded-lg hover:bg-[var(--accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {approving ? "Saving..." : `Approve & Save (${selectedPanels.size} panels)`}
         </button>
@@ -281,7 +281,7 @@ function PanelRow({
     <div
       className={`rounded-lg border transition-colors ${
         selected
-          ? "border-blue-300 bg-blue-50"
+          ? "border-[var(--accent)]/40 bg-[var(--accent-soft)]"
           : "border-gray-200 bg-white opacity-60"
       }`}
     >
@@ -290,7 +290,7 @@ function PanelRow({
           type="checkbox"
           checked={selected}
           onChange={onToggle}
-          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+          className="h-4 w-4 rounded border-gray-300 text-[var(--accent)] focus:ring-[var(--focus-ring)]"
         />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">

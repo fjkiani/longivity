@@ -12,15 +12,34 @@ interface MrAnchor {
   note?: string;
 }
 
+interface DoseObject {
+  range_mg?: string;
+  frequency?: string;
+  source_pmid?: string;
+  context?: string;
+  source_note?: string;
+}
+
 interface CompoundRec {
   compound_id: string;
   display_name: string;
   relevance_score: number;
   evidence_tier: string;
   evidence_tier_label: string;
-  dose?: string | null;
+  dose?: string | DoseObject | null;
   mr_anchor: MrAnchor | string | null;
   hallmarks_targeted: string[];
+}
+
+function formatDose(dose: string | DoseObject | null | undefined): string | null {
+  if (!dose) return null;
+  if (typeof dose === "string") return dose;
+  const parts = [
+    dose.range_mg ? `${dose.range_mg} mg` : null,
+    dose.frequency || null,
+    dose.source_pmid ? `PMID ${dose.source_pmid}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
 }
 
 interface Props {
@@ -89,9 +108,9 @@ export default function CompoundRecsTable({ recs }: Props) {
                 >
                   {TIER_LABELS[rec.evidence_tier] || rec.evidence_tier}
                 </span>
-                {rec.dose && (
+                {formatDose(rec.dose) && (
                   <span className="text-xs text-[var(--ink-muted)] font-mono">
-                    Dose: {rec.dose}
+                    Dose: {formatDose(rec.dose)}
                   </span>
                 )}
               </div>

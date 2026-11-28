@@ -10,7 +10,7 @@ interface Props {
 const statusConfig: Record<string, { label: string; className: string }> = {
   pending: { label: "Pending", className: "bg-yellow-100 text-yellow-800" },
   approved: { label: "Approved", className: "bg-blue-100 text-blue-800" },
-  sent: { label: "Sent to Lab", className: "bg-purple-100 text-purple-800" },
+  sent: { label: "Sent to Lab", className: "bg-[var(--accent-soft)] text-[var(--accent)]" },
   resulted: { label: "Resulted", className: "bg-green-100 text-green-800" },
   cancelled: { label: "Cancelled", className: "bg-gray-100 text-gray-600" },
 };
@@ -18,7 +18,7 @@ const statusConfig: Record<string, { label: string; className: string }> = {
 export function OrderHistory({ orders, onViewOrder }: Props) {
   if (orders.length === 0) {
     return (
-      <div className="text-center py-8 text-gray-400 text-sm">
+      <div className="text-center py-8 text-[var(--ink-muted)] text-sm">
         No test orders yet. Generate your first order above.
       </div>
     );
@@ -40,7 +40,7 @@ export function OrderHistory({ orders, onViewOrder }: Props) {
         return (
           <div
             key={order.order_id}
-            className="flex items-center gap-4 p-4 bg-white rounded-lg border border-gray-200 hover:border-gray-300 transition-colors"
+            className="flex items-center gap-4 p-4 clinic-panel hover:border-[var(--border-strong)] transition-colors"
           >
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
@@ -49,10 +49,10 @@ export function OrderHistory({ orders, onViewOrder }: Props) {
                 >
                   {status.label}
                 </span>
-                <span className="text-xs text-gray-400">{formattedDate}</span>
+                <span className="text-xs text-[var(--ink-muted)]">{formattedDate}</span>
               </div>
               {order.summary && (
-                <div className="mt-1 flex gap-4 text-xs text-gray-500">
+                <div className="mt-1 flex gap-4 text-xs text-[var(--ink-muted)]">
                   <span>{order.summary.total_panels_recommended} panels</span>
                   <span>${order.summary.total_estimated_cost_usd?.toLocaleString()}</span>
                   <span>{order.summary.tier1_coverage_pct}% baseline coverage</span>
@@ -64,12 +64,12 @@ export function OrderHistory({ orders, onViewOrder }: Props) {
                 </div>
               )}
               {order.notes && (
-                <p className="mt-1 text-xs text-gray-400 truncate">{order.notes}</p>
+                <p className="mt-1 text-xs text-[var(--ink-muted)] truncate">{order.notes}</p>
               )}
             </div>
             <button
               onClick={() => onViewOrder(order.order_id)}
-              className="shrink-0 text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline"
+              className="shrink-0 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] hover:underline"
             >
               View
             </button>

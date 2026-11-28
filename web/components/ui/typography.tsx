@@ -24,9 +24,9 @@ export function Highlight({
   const colorClasses = {
     emerald: "decoration-emerald-500 text-gray-900",
     rose: "decoration-rose-500 text-gray-900",
-    violet: "decoration-violet-500 text-gray-900",
+    violet: "decoration-emerald-500 text-gray-900",
     sky: "decoration-sky-500 text-gray-900",
-    indigo: "decoration-indigo-500 text-gray-900",
+    indigo: "decoration-slate-500 text-gray-900",
   };
   return (
     <span className={`underline decoration-2 underline-offset-4 font-bold ${colorClasses[color]} ${className || ""}`}>

@@ -29,7 +29,7 @@ const PANEL_PRESETS = [
 const DOMAIN_COLORS: Record<string, string> = {
   Metabolic:    "bg-blue-50 border-blue-200 text-blue-700",
   Inflammation: "bg-red-50 border-red-200 text-red-700",
-  Hematology:   "bg-violet-50 border-violet-200 text-violet-700",
+  Hematology:   "bg-emerald-50 border-emerald-200 text-emerald-700",
   Hormonal:     "bg-amber-50 border-amber-200 text-amber-700",
 };
 

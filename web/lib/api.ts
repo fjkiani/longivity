@@ -831,3 +831,53 @@ export const onboardingApi = {
     return res.json();
   },
 };
+
+// ── Multi-Agent Assessment API ────────────────────────────────────────────────
+
+export interface AgentAssessRequest {
+  patient_id?: string;
+  age?: number | null;
+  sex?: string | null;
+  biomarkers?: Record<string, number | string>;
+  wearables?: Record<string, number> | null;
+  variants?: Array<{ rsid: string; genotype: string }> | null;
+  compound_queries?: string[] | null;
+}
+
+export const agentAssessApi = {
+  run: (body: AgentAssessRequest) =>
+    request<Record<string, any>>("/api/v1/longevity/agent/assess", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+};
+
+// ── Nutrition API ─────────────────────────────────────────────────────────────
+
+export const nutritionApi = {
+  listFoods: (category?: string) => {
+    const qs = category ? `?category=${encodeURIComponent(category)}` : "";
+    return request<{ foods: any[]; count: number; categories: string[] }>(
+      `/api/v1/nutrition/foods${qs}`
+    );
+  },
+
+  searchFoods: (q: string, limit = 10) =>
+    request<{ query: string; results: any[]; count: number }>(
+      `/api/v1/nutrition/foods/search?q=${encodeURIComponent(q)}&limit=${limit}`
+    ),
+
+  analyzeDiet: (foods: string[], age?: number | null, sex?: string | null) =>
+    request<Record<string, any>>("/api/v1/nutrition/analyze", {
+      method: "POST",
+      body: JSON.stringify({
+        foods,
+        age: age ?? undefined,
+        sex: sex ?? undefined,
+        include_gap_analysis: true,
+      }),
+    }),
+
+  getCompound: (compoundId: string) =>
+    request<Record<string, any>>(`/api/v1/nutrition/compounds/${encodeURIComponent(compoundId)}`),
+};

@@ -54,7 +54,7 @@ const TYPE_COLORS: Record<AnchorType, string> = {
   DETERMINISTIC_FORMULA: "bg-blue-100 text-blue-800 border-blue-200",
   MR_VALIDATED: "bg-green-100 text-green-800 border-green-200",
   PUBLISHED_THRESHOLD: "bg-amber-100 text-amber-800 border-amber-200",
-  DETERMINISTIC_LOOKUP: "bg-purple-100 text-purple-800 border-purple-200",
+  DETERMINISTIC_LOOKUP: "bg-teal-100 text-teal-800 border-teal-200",
 };
 
 const PMID_RE = /PMID[:\s]*(\d+)/i;
