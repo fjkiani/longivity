@@ -40,6 +40,9 @@ interface MrAnchorObject {
   method?: string;
   pmid?: string | number;
   note?: string;
+  exposure?: string;
+  is_proxy?: boolean;
+  proxy_exposure?: string;
 }
 
 interface CompoundRec {
@@ -68,7 +71,11 @@ function formatDose(dose: string | DoseObject | null | undefined): string | null
 function formatMrAnchor(anchor: MrAnchorObject | string | null | undefined): string | null {
   if (!anchor) return null;
   if (typeof anchor === "string") return anchor;
+  const proxyBit = (anchor as { is_proxy?: boolean; proxy_exposure?: string; exposure?: string }).is_proxy
+    ? `PROXY: ${(anchor as { proxy_exposure?: string; exposure?: string }).proxy_exposure || (anchor as { exposure?: string }).exposure || "pathway"} (not direct MR)`
+    : null;
   const parts = [
+    proxyBit,
     anchor.citation || null,
     anchor.p_value != null ? `p=${anchor.p_value}` : null,
     anchor.clock || null,

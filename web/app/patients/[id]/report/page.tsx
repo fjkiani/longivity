@@ -48,7 +48,11 @@ function formatDose(dose: string | DoseObject | null | undefined): string | null
 function formatMrAnchor(anchor: MrAnchor | string | null | undefined): string | null {
   if (!anchor) return null;
   if (typeof anchor === "string") return anchor;
+  const proxyBit = anchor.is_proxy
+    ? `PROXY exposure: ${anchor.proxy_exposure || anchor.exposure || "pathway instrument"} (not direct compound MR)`
+    : null;
   const bits = [
+    proxyBit,
     anchor.citation,
     anchor.clock ? `clock: ${anchor.clock}` : null,
     anchor.method ? `method: ${anchor.method}` : null,

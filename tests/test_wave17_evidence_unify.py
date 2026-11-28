@@ -214,4 +214,42 @@ def test_api_agent_assess_description_has_no_specialized_agents_jargon():
 
     doc = agentic_assess.__doc__ or ""
     assert "specialized agents" not in doc.lower()
+    assert "multi-agent" not in doc.lower()
     assert "Clinical pipeline" in doc or "clinical pipeline" in doc.lower()
+
+
+def test_confidence_scorer_emits_canonical_tiers_not_strong():
+    from longivity.research_intelligence.confidence_scorer import ConfidenceScorer
+
+    scorer = ConfidenceScorer()
+    # High RCT signal → canonical RCT (never STRONG / never MR_VALIDATED)
+    result = scorer.score(
+        rct_count=3,
+        obs_count=0,
+        sample_size=500,
+        biomarker_match=True,
+        mechanism_specificity=0.8,
+        is_fda_approved=False,
+    )
+    assert result["evidence_tier"] == "RCT"
+    assert result["evidence_tier"] != "STRONG"
+    assert result["evidence_tier"] != "MR_VALIDATED"
+
+    weak = scorer.score(obs_count=1, sample_size=20)
+    assert weak["evidence_tier"] in ("OBSERVATIONAL", "INSUFFICIENT")
+    assert weak["evidence_tier"] not in ("STRONG", "MODERATE", "WEAK", "MR_VALIDATED")
+
+
+def test_marcus_archetype_copy_is_proxy_honest():
+    from tests.cohorts.patient_archetypes import MARCUS
+
+    blob = " ".join(
+        [
+            MARCUS.clinical_story,
+            MARCUS.stress_test,
+            *MARCUS.expected_findings,
+        ]
+    )
+    assert "Metformin (MR_VALIDATED" not in blob
+    assert "Metformin tier=MR_VALIDATED" not in blob
+    assert "RCT" in blob and "proxy" in blob.lower()

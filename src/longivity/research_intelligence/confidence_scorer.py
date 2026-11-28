@@ -354,13 +354,14 @@ class ConfidenceScorer:
         overall = min(raw, ceiling)
         overall = max(0.0, overall)  # defensive floor
 
-        # ── Evidence tier ─────────────────────────────────────────────────────
+        # ── Evidence tier (canonical Wave 17 scale — never MR_VALIDATED from confidence) ──
+        # Confidence STRONG/MODERATE map to RCT (study-design signal), WEAK → OBSERVATIONAL.
         if overall >= TIER_STRONG:
-            tier = "STRONG"
+            tier = "RCT"
         elif overall >= TIER_MODERATE:
-            tier = "MODERATE"
+            tier = "RCT"
         elif overall >= TIER_WEAK:
-            tier = "WEAK"
+            tier = "OBSERVATIONAL"
         else:
             tier = "INSUFFICIENT"
 
