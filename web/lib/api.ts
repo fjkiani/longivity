@@ -614,6 +614,37 @@ export const intelligenceApi = {
   },
 };
 
+// ─── Timeline write API ───────────────────────────────────────────────────────
+
+export const timelineApi = {
+  getTimeline: (patientId: string) =>
+    intelligenceApi.getPatientTimeline(patientId),
+
+  addNote: (patientId: string, note_text: string) =>
+    request<{ ok: boolean; event: TimelineEvent }>(
+      `/api/v1/patients/${patientId}/timeline/notes`,
+      { method: "POST", body: JSON.stringify({ note_text }) }
+    ),
+
+  startCompound: (patientId: string, compound_id: string, dose?: string) =>
+    request<{ ok: boolean; event: TimelineEvent; intelligence?: IntelligenceResponse }>(
+      `/api/v1/patients/${patientId}/compounds/start`,
+      {
+        method: "POST",
+        body: JSON.stringify({ compound_id, ...(dose != null ? { dose } : {}) }),
+      }
+    ),
+
+  stopCompound: (patientId: string, compound_id: string, reason?: string) =>
+    request<{ ok: boolean; event: TimelineEvent; intelligence?: IntelligenceResponse }>(
+      `/api/v1/patients/${patientId}/compounds/stop`,
+      {
+        method: "POST",
+        body: JSON.stringify({ compound_id, ...(reason != null ? { reason } : {}) }),
+      }
+    ),
+};
+
 // ── Registry API ──────────────────────────────────────────────────────────────
 
 export const registryApi = {

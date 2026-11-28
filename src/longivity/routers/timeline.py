@@ -1,18 +1,42 @@
 """
-Timeline router — patient event history.
+Timeline router — patient event history + clinical event writes.
 
-GET /api/v1/patients/{patient_id}/timeline
+GET  /api/v1/patients/{patient_id}/timeline
+POST /api/v1/patients/{patient_id}/timeline/notes
+POST /api/v1/patients/{patient_id}/compounds/start
+POST /api/v1/patients/{patient_id}/compounds/stop
 """
 from __future__ import annotations
 
 from typing import Any, Optional
-from fastapi import APIRouter, HTTPException, Query
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..core.deps import CurrentUser, DB
 from ..db.models import Patient, PatientEvent, ClinicUser
+from ..services.patient_event_service import (
+    record_clinician_note,
+    record_compound_started,
+    record_compound_stopped,
+)
 
 router = APIRouter(prefix="/api/v1/patients", tags=["timeline"])
+
+
+class ClinicianNoteRequest(BaseModel):
+    note_text: str = Field(..., min_length=1)
+
+
+class CompoundStartRequest(BaseModel):
+    compound_id: str = Field(..., min_length=1)
+    dose: Optional[str] = None
+
+
+class CompoundStopRequest(BaseModel):
+    compound_id: str = Field(..., min_length=1)
+    reason: Optional[str] = None
 
 
 async def _get_patient_or_404(patient_id: str, user: Any, db: Any) -> Patient:
@@ -27,6 +51,19 @@ async def _get_patient_or_404(patient_id: str, user: Any, db: Any) -> Patient:
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
     return patient
+
+
+def _event_to_dict(event: PatientEvent, actor_names: Optional[dict[str, str]] = None) -> dict:
+    actor_names = actor_names or {}
+    return {
+        "id": event.id,
+        "event_type": event.event_type,
+        "event_at": event.event_at.isoformat(),
+        "source": event.source,
+        "actor_name": actor_names.get(event.actor_id) if event.actor_id else None,
+        "summary": _event_summary(event),
+        "payload": event.payload,
+    }
 
 
 def _event_summary(event: PatientEvent) -> str:
@@ -67,6 +104,30 @@ def _event_summary(event: PatientEvent) -> str:
         text = p.get('note_text', '')
         return text[:80] + ('...' if len(text) > 80 else '')
     return t.replace('_', ' ').title()
+
+
+async def _trigger_intelligence_refresh(patient_id: str, clinic_id: str) -> None:
+    """Background: force-refresh patient intelligence after compound events."""
+    import logging
+
+    from ..db.database import AsyncSessionLocal
+    from ..services.patient_intelligence_service import compute_patient_intelligence
+
+    logger = logging.getLogger(__name__)
+    try:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                select(Patient).where(
+                    Patient.id == patient_id,
+                    Patient.clinic_id == clinic_id,
+                )
+            )
+            patient = result.scalar_one_or_none()
+            if patient:
+                await compute_patient_intelligence(patient, db, force_refresh=True)
+                await db.commit()
+    except Exception:
+        logger.exception("Intelligence refresh failed for patient %s", patient_id)
 
 
 @router.get("/{patient_id}/timeline", response_model=dict)
@@ -119,16 +180,116 @@ async def get_patient_timeline(
         "total": total,
         "offset": offset,
         "limit": limit,
-        "events": [
-            {
-                "id": e.id,
-                "event_type": e.event_type,
-                "event_at": e.event_at.isoformat(),
-                "source": e.source,
-                "actor_name": actor_names.get(e.actor_id) if e.actor_id else None,
-                "summary": _event_summary(e),
-                "payload": e.payload,
-            }
-            for e in events
-        ],
+        "events": [_event_to_dict(e, actor_names) for e in events],
+    }
+
+
+@router.post("/{patient_id}/timeline/notes", response_model=dict)
+async def post_clinician_note(
+    patient_id: str,
+    body: ClinicianNoteRequest,
+    user: CurrentUser,
+    db: DB,
+):
+    """Record a clinician_note event on the patient timeline."""
+    patient = await _get_patient_or_404(patient_id, user, db)
+    note_text = body.note_text.strip()
+    if not note_text:
+        raise HTTPException(status_code=422, detail="note_text is required")
+
+    event = await record_clinician_note(
+        db=db,
+        patient_id=patient.id,
+        clinic_id=user.clinic_id,
+        note_text=note_text,
+        actor_id=user.id,
+    )
+    await db.commit()
+    await db.refresh(event)
+
+    actor_name = user.full_name or user.email
+    return {
+        "ok": True,
+        "event": _event_to_dict(event, {user.id: actor_name} if user.id else {}),
+    }
+
+
+@router.post("/{patient_id}/compounds/start", response_model=dict)
+async def post_compound_start(
+    patient_id: str,
+    body: CompoundStartRequest,
+    user: CurrentUser,
+    db: DB,
+    background_tasks: BackgroundTasks,
+):
+    """Record compound_started and force-refresh patient intelligence."""
+    patient = await _get_patient_or_404(patient_id, user, db)
+    compound_id = body.compound_id.strip()
+    if not compound_id:
+        raise HTTPException(status_code=422, detail="compound_id is required")
+
+    event = await record_compound_started(
+        db=db,
+        patient_id=patient.id,
+        clinic_id=user.clinic_id,
+        compound_id=compound_id,
+        dose=body.dose,
+        actor_id=user.id,
+    )
+    await db.commit()
+    await db.refresh(event)
+
+    # Synchronous force_refresh so callers can immediately re-fetch intelligence
+    from ..services.patient_intelligence_service import compute_patient_intelligence
+
+    intelligence = await compute_patient_intelligence(patient, db, force_refresh=True)
+    await db.commit()
+
+    # Also queue background refresh for any race with concurrent readers
+    background_tasks.add_task(_trigger_intelligence_refresh, patient_id, user.clinic_id)
+
+    actor_name = user.full_name or user.email
+    return {
+        "ok": True,
+        "event": _event_to_dict(event, {user.id: actor_name} if user.id else {}),
+        "intelligence": intelligence,
+    }
+
+
+@router.post("/{patient_id}/compounds/stop", response_model=dict)
+async def post_compound_stop(
+    patient_id: str,
+    body: CompoundStopRequest,
+    user: CurrentUser,
+    db: DB,
+    background_tasks: BackgroundTasks,
+):
+    """Record compound_stopped and recompute patient intelligence."""
+    patient = await _get_patient_or_404(patient_id, user, db)
+    compound_id = body.compound_id.strip()
+    if not compound_id:
+        raise HTTPException(status_code=422, detail="compound_id is required")
+
+    event = await record_compound_stopped(
+        db=db,
+        patient_id=patient.id,
+        clinic_id=user.clinic_id,
+        compound_id=compound_id,
+        reason=body.reason,
+        actor_id=user.id,
+    )
+    await db.commit()
+    await db.refresh(event)
+
+    from ..services.patient_intelligence_service import compute_patient_intelligence
+
+    intelligence = await compute_patient_intelligence(patient, db, force_refresh=True)
+    await db.commit()
+    background_tasks.add_task(_trigger_intelligence_refresh, patient_id, user.clinic_id)
+
+    actor_name = user.full_name or user.email
+    return {
+        "ok": True,
+        "event": _event_to_dict(event, {user.id: actor_name} if user.id else {}),
+        "intelligence": intelligence,
     }

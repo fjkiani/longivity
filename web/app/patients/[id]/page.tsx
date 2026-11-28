@@ -10,11 +10,14 @@ import {
   nutritionApi,
   evidenceApi,
   precisionApi,
+  intelligenceApi,
+  timelineApi,
   Patient,
   Panel,
   Assessment,
   HallmarkNarrative,
   LongitudinalDeltaResponse,
+  IntelligenceResponse,
 } from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
 import Sidebar from "@/components/Sidebar";
@@ -30,6 +33,26 @@ import { formatDate, tierColor } from "@/lib/utils";
 import IntelligencePanel from "@/components/IntelligencePanel";
 import PatientTimeline from "@/components/PatientTimeline";
 import ClinicMessage, { isUnauthorizedMessage } from "@/components/ClinicMessage";
+
+/** Compounds with a start event and no later stop for the same compound_id. */
+function activeCompoundsFromTimeline(
+  events: { event_type: string; event_at: string; payload?: Record<string, unknown> }[]
+): string[] {
+  const sorted = [...events].sort((a, b) => (a.event_at < b.event_at ? 1 : -1));
+  const decided = new Set<string>();
+  const active: string[] = [];
+  for (const e of sorted) {
+    const cid = String(e.payload?.compound_id || "");
+    if (!cid || decided.has(cid)) continue;
+    if (e.event_type === "compound_stopped") {
+      decided.add(cid);
+    } else if (e.event_type === "compound_started") {
+      decided.add(cid);
+      active.push(cid);
+    }
+  }
+  return active;
+}
 
 type Tab = "overview" | "biomarkers" | "assessment" | "precision" | "trends" | "nof1" | "agent" | "nutrition";
 
@@ -105,6 +128,75 @@ export default function PatientPage() {
   const [deltaLoading, setDeltaLoading] = useState(false);
   const [deltaError, setDeltaError] = useState("");
 
+  // Clinical event writes + intelligence CTA
+  const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
+  const [intelKey, setIntelKey] = useState(0);
+  const [intelSnapshot, setIntelSnapshot] = useState<IntelligenceResponse | null>(null);
+  const [intelRefreshing, setIntelRefreshing] = useState(false);
+  const [noteText, setNoteText] = useState("");
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [activeCompounds, setActiveCompounds] = useState<string[]>([]);
+  const [stoppingCompound, setStoppingCompound] = useState<string | null>(null);
+
+  function bumpTimeline() {
+    setTimelineRefreshKey((k) => k + 1);
+  }
+
+  async function refreshActiveCompounds() {
+    try {
+      const tl = await timelineApi.getTimeline(id);
+      setActiveCompounds(activeCompoundsFromTimeline(tl.events || []));
+    } catch {
+      /* non-blocking */
+    }
+  }
+
+  async function refreshIntelligence() {
+    setIntelRefreshing(true);
+    setError("");
+    try {
+      const fresh = await intelligenceApi.getPatientIntelligence(id, true);
+      setIntelSnapshot(fresh);
+      setIntelKey((k) => k + 1);
+      bumpTimeline();
+    } catch (e: any) {
+      setError(e?.message || "Intelligence refresh failed");
+    } finally {
+      setIntelRefreshing(false);
+    }
+  }
+
+  async function submitClinicianNote() {
+    const text = noteText.trim();
+    if (!text) return;
+    setNoteSaving(true);
+    setError("");
+    try {
+      await timelineApi.addNote(id, text);
+      setNoteText("");
+      bumpTimeline();
+    } catch (e: any) {
+      setError(e?.message || "Failed to save note");
+    } finally {
+      setNoteSaving(false);
+    }
+  }
+
+  async function stopCompound(compoundId: string) {
+    setStoppingCompound(compoundId);
+    setError("");
+    try {
+      await timelineApi.stopCompound(id, compoundId);
+      await refreshActiveCompounds();
+      bumpTimeline();
+      await refreshIntelligence();
+    } catch (e: any) {
+      setError(e?.message || "Failed to stop compound");
+    } finally {
+      setStoppingCompound(null);
+    }
+  }
+
   useEffect(() => {
     if (!isAuthenticated()) { router.replace("/demo-login"); return; }
     setError("");
@@ -119,6 +211,11 @@ export default function PatientPage() {
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    refreshActiveCompounds();
+    intelligenceApi
+      .getPatientIntelligence(id)
+      .then(setIntelSnapshot)
+      .catch(() => {/* non-blocking */});
   }, [id, router]);
 
   async function loadAssessment() {
@@ -476,12 +573,109 @@ export default function PatientPage() {
                   actionLabel="Upload labs"
                 />
               )}
-              <IntelligencePanel patientId={patient.id} />
+
+              <div className="clinic-panel p-5 border-[var(--accent)]/40 bg-[var(--accent-soft)]/40">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)] mb-1">
+                      Next action
+                    </p>
+                    <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
+                      {intelSnapshot?.next_action?.label || "Refresh intelligence for next action"}
+                    </h2>
+                    {intelSnapshot?.next_action?.reason && (
+                      <p className="text-sm text-[var(--ink-muted)] mt-1 max-w-2xl">
+                        {intelSnapshot.next_action.reason}
+                      </p>
+                    )}
+                    {intelSnapshot?.current_state_label && (
+                      <p className="text-xs text-[var(--ink-muted)] mt-2">
+                        State: {intelSnapshot.current_state_label}
+                        {intelSnapshot.urgency_score != null
+                          ? ` · urgency ${Math.round(intelSnapshot.urgency_score * 100)}%`
+                          : ""}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    {intelSnapshot?.next_action?.cta_url && intelSnapshot.next_action.cta_label && (
+                      <Link
+                        href={intelSnapshot.next_action.cta_url}
+                        className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2.5 rounded-xl"
+                      >
+                        {intelSnapshot.next_action.cta_label}
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={refreshIntelligence}
+                      disabled={intelRefreshing}
+                      className="border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)] text-sm font-semibold px-4 py-2.5 rounded-xl disabled:opacity-50"
+                    >
+                      {intelRefreshing ? "Refreshing…" : "Refresh Intelligence"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <IntelligencePanel key={intelKey} patientId={patient.id} initial={intelSnapshot} />
+
+              {activeCompounds.length > 0 && (
+                <div className="clinic-panel p-4">
+                  <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-3">
+                    Active compounds
+                  </h2>
+                  <div className="flex flex-wrap gap-2">
+                    {activeCompounds.map((cid) => (
+                      <div
+                        key={cid}
+                        className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--muted)] px-3 py-2"
+                      >
+                        <span className="text-sm font-medium text-[var(--ink)]">
+                          {cid.replace(/_/g, " ")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => stopCompound(cid)}
+                          disabled={stoppingCompound === cid}
+                          className="text-xs font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
+                        >
+                          {stoppingCompound === cid ? "Stopping…" : "Stop Compound"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="clinic-panel p-4">
+                <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-3">
+                  Add clinician note
+                </h2>
+                <textarea
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  rows={3}
+                  placeholder="Clinical observation, protocol change, or follow-up note…"
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)]"
+                />
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={submitClinicianNote}
+                    disabled={noteSaving || !noteText.trim()}
+                    className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
+                  >
+                    {noteSaving ? "Saving…" : "Add Clinician Note"}
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-4">
                   Clinical Timeline
                 </h2>
-                <PatientTimeline patientId={patient.id} />
+                <PatientTimeline patientId={patient.id} refreshKey={timelineRefreshKey} />
               </div>
             </div>
           )}
@@ -676,6 +870,11 @@ export default function PatientPage() {
                     <CompoundRecsTable
                       recs={assessment.compound_recommendations || []}
                       patientId={id}
+                      onCompoundStarted={() => {
+                        refreshActiveCompounds();
+                        bumpTimeline();
+                        refreshIntelligence();
+                      }}
                     />
                   </div>
                 </>

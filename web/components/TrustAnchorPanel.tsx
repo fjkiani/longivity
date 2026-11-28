@@ -51,8 +51,8 @@ const TYPE_LABELS: Record<AnchorType, string> = {
 };
 
 const TYPE_COLORS: Record<AnchorType, string> = {
-  DETERMINISTIC_FORMULA: "bg-blue-100 text-blue-800 border-blue-200",
-  MR_VALIDATED: "bg-green-100 text-green-800 border-green-200",
+  DETERMINISTIC_FORMULA: "bg-sky-100 text-sky-800 border-sky-200",
+  MR_VALIDATED: "bg-emerald-100 text-emerald-800 border-emerald-200",
   PUBLISHED_THRESHOLD: "bg-amber-100 text-amber-800 border-amber-200",
   DETERMINISTIC_LOOKUP: "bg-teal-100 text-teal-800 border-teal-200",
 };
@@ -163,7 +163,11 @@ export function TrustAnchorPanel() {
     };
   }, []);
 
-  if (loading) return <div className="p-4 text-gray-500">Loading trust anchors…</div>;
+  if (loading) {
+    return (
+      <div className="p-4 text-[var(--ink-muted)]">Loading trust anchors…</div>
+    );
+  }
   if (!data) return null;
 
   const allTypes = Object.keys(data.by_type || {}) as AnchorType[];
@@ -178,34 +182,34 @@ export function TrustAnchorPanel() {
     : "just now";
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] shadow-sm">
+      <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Trust Architecture</h2>
-          <p className="text-sm text-gray-500">
+          <h2 className="text-lg font-semibold text-[var(--ink)]">Trust Architecture</h2>
+          <p className="text-sm text-[var(--ink-muted)]">
             {data.total_anchors} anchors · v{data.version || "0.5.0"} · RUO · Longevity
           </p>
         </div>
-        <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700 border border-green-200">
+        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 border border-emerald-200">
           {usedFallback ? "Static fallback" : "All anchors verified"}
         </span>
       </div>
 
       {error && (
-        <div className="px-6 py-2 text-xs text-amber-700 bg-amber-50 border-b border-amber-100">
+        <div className="px-6 py-2 text-xs text-amber-800 bg-amber-50 border-b border-amber-100">
           Live trust API unavailable ({error}) — showing verified static anchors.
         </div>
       )}
 
-      <div className="flex gap-2 overflow-x-auto px-6 py-3 border-b border-gray-100">
+      <div className="flex gap-2 overflow-x-auto px-6 py-3 border-b border-[var(--border)]">
         {(["ALL", ...allTypes] as (AnchorType | "ALL")[]).map((t) => (
           <button
             key={t}
             onClick={() => setFilter(t)}
             className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
               filter === t
-                ? "bg-gray-900 text-white border-gray-900"
-                : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
+                ? "bg-[var(--ink)] text-white border-[var(--ink)]"
+                : "bg-[var(--surface-elevated)] text-[var(--ink-muted)] border-[var(--border)] hover:border-[var(--border-strong)]"
             }`}
           >
             {t === "ALL" ? "All" : TYPE_LABELS[t]}
@@ -216,11 +220,11 @@ export function TrustAnchorPanel() {
         ))}
       </div>
 
-      <div className="divide-y divide-gray-50">
+      <div className="divide-y divide-[var(--muted)]">
         {visibleAnchors.map((anchor) => {
           const meta = citationMeta(anchor.citation);
           return (
-            <div key={anchor.id} className="px-6 py-4 hover:bg-gray-50 transition-colors">
+            <div key={anchor.id} className="px-6 py-4 hover:bg-[var(--muted)]/60 transition-colors">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
@@ -231,12 +235,12 @@ export function TrustAnchorPanel() {
                     >
                       {TYPE_LABELS[anchor.type as AnchorType]}
                     </span>
-                    <span className="text-xs text-gray-400 font-mono">{anchor.id}</span>
+                    <span className="text-xs text-[var(--ink-muted)] font-mono">{anchor.id}</span>
                   </div>
-                  <p className="text-sm font-medium text-gray-900 truncate">{anchor.name}</p>
-                  <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{anchor.key_claim}</p>
+                  <p className="text-sm font-medium text-[var(--ink)] truncate">{anchor.name}</p>
+                  <p className="text-xs text-[var(--ink-muted)] mt-0.5 line-clamp-2">{anchor.key_claim}</p>
                   {meta.display && (
-                    <p className="text-xs text-gray-400 mt-1 line-clamp-2">{meta.display}</p>
+                    <p className="text-xs text-[var(--ink-muted)] mt-1 line-clamp-2">{meta.display}</p>
                   )}
                 </div>
                 <div className="flex-shrink-0 text-right">
@@ -245,13 +249,13 @@ export function TrustAnchorPanel() {
                       href={`https://pubmed.ncbi.nlm.nih.gov/${meta.pmid}/`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-xs font-mono text-blue-700 hover:bg-blue-100 border border-blue-100"
+                      className="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-0.5 text-xs font-mono text-sky-800 hover:bg-sky-100 border border-sky-100"
                     >
                       PMID {meta.pmid}
                     </a>
                   )}
                   {meta.year && (
-                    <p className="text-xs text-gray-400 mt-0.5">
+                    <p className="text-xs text-[var(--ink-muted)] mt-0.5">
                       {meta.authors?.split(",")[0]} {meta.year}
                     </p>
                   )}
@@ -262,8 +266,8 @@ export function TrustAnchorPanel() {
         })}
       </div>
 
-      <div className="border-t border-gray-100 px-6 py-3">
-        <p className="text-xs text-gray-400">
+      <div className="border-t border-[var(--border)] px-6 py-3">
+        <p className="text-xs text-[var(--ink-muted)]">
           Retrieved {retrievedLabel} · RUO — not for clinical use
         </p>
       </div>

@@ -174,3 +174,59 @@ async def record_intelligence_computed(
         },
         source="system",
     )
+
+
+async def record_clinician_note(
+    db: AsyncSession,
+    patient_id: str,
+    clinic_id: str,
+    note_text: str,
+    actor_id: Optional[str] = None,
+) -> PatientEvent:
+    return await record_event(
+        db, patient_id, clinic_id,
+        event_type="clinician_note",
+        payload={"note_text": note_text},
+        actor_id=actor_id,
+        source="clinician",
+    )
+
+
+async def record_compound_started(
+    db: AsyncSession,
+    patient_id: str,
+    clinic_id: str,
+    compound_id: str,
+    dose: Optional[str] = None,
+    actor_id: Optional[str] = None,
+) -> PatientEvent:
+    payload: dict[str, Any] = {"compound_id": compound_id}
+    if dose is not None:
+        payload["dose"] = dose
+    return await record_event(
+        db, patient_id, clinic_id,
+        event_type="compound_started",
+        payload=payload,
+        actor_id=actor_id,
+        source="clinician",
+    )
+
+
+async def record_compound_stopped(
+    db: AsyncSession,
+    patient_id: str,
+    clinic_id: str,
+    compound_id: str,
+    reason: Optional[str] = None,
+    actor_id: Optional[str] = None,
+) -> PatientEvent:
+    payload: dict[str, Any] = {"compound_id": compound_id}
+    if reason is not None:
+        payload["reason"] = reason
+    return await record_event(
+        db, patient_id, clinic_id,
+        event_type="compound_stopped",
+        payload=payload,
+        actor_id=actor_id,
+        source="clinician",
+    )
