@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 
+from longivity.app import app
 from longivity.services.evidence_tiers import (
     annotate_hallmark_match,
     hallmark_link_evidence_tier,
@@ -17,6 +19,37 @@ from longivity.services.mr_evidence_registry import (
     get_evidence_tier,
     get_mr_records,
 )
+
+
+@pytest.fixture
+async def demo_client(tmp_path, monkeypatch):
+    db_path = tmp_path / "wave17_evidence.db"
+    url = f"sqlite+aiosqlite:///{db_path}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("SQLITE_FALLBACK_URL", url)
+    monkeypatch.setenv("AUTO_SEED_DEMO", "true")
+    monkeypatch.setenv("ENV", "development")
+
+    from longivity.db import database as dbmod
+
+    dbmod.configure_engine(url)
+
+    from longivity.db.models import Base
+    from longivity.services.demo_seed import seed_demo_data
+
+    async with dbmod.engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(
+            __import__(
+                "longivity.db.database", fromlist=["_ensure_patient_clinical_profile_column"]
+            )._ensure_patient_clinical_profile_column
+        )
+    await seed_demo_data(reset=True, compute_intelligence=False)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        async with app.router.lifespan_context(app):
+            yield ac
 
 
 class TestCanonicalScale:

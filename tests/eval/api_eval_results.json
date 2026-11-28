@@ -188,10 +188,10 @@
       "expected": "MR_VALIDATED"
     },
     {
-      "test": "metformin tier=MR_VALIDATED",
+      "test": "metformin tier=RCT",
       "passed": true,
-      "actual": "MR_VALIDATED",
-      "expected": "MR_VALIDATED"
+      "actual": "RCT",
+      "expected": "RCT"
     },
     {
       "test": "berberine tier=RCT",
