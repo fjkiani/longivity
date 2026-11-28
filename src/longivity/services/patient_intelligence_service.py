@@ -126,11 +126,22 @@ def synthesize_panel_events_from_panels(
     return list(timeline) + synthesized
 
 
+# Events that invalidate intelligence_cache when newer than intelligence_computed_at
+CACHE_INVALIDATION_EVENT_TYPES = frozenset({
+    "panel_uploaded",
+    "panel_created_manual",
+    "assessment_run",
+    "test_order_generated",
+    "test_order_approved",
+    "medications_updated",
+}) | PANEL_EVENT_TYPES
+
+
 def _is_cache_valid(patient: Patient, timeline: list[dict]) -> bool:
     """
     Cache is valid if:
     1. intelligence_cache is not None, AND
-    2. No panel event exists after intelligence_computed_at
+    2. No invalidating clinical event exists after intelligence_computed_at
     """
     if patient.intelligence_cache is None or patient.intelligence_computed_at is None:
         return False
@@ -138,10 +149,10 @@ def _is_cache_valid(patient: Patient, timeline: list[dict]) -> bool:
     computed_at_str = patient.intelligence_computed_at.isoformat()
 
     for event in timeline:
-        if event.get("event_type") in PANEL_EVENT_TYPES:
+        if event.get("event_type") in CACHE_INVALIDATION_EVENT_TYPES:
             event_at = event.get("event_at", "")
             if event_at > computed_at_str:
-                return False  # new panel after last computation
+                return False
 
     return True
 

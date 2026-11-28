@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-07-04T14:40:41.876700+00:00",
+  "timestamp": "2026-11-28T14:14:17.230845+00:00",
   "total_tests": 33,
   "passed": 33,
   "failed": 0,
@@ -50,28 +50,28 @@
       "expected": "[0,1]"
     },
     {
-      "test": "ASCVD M/white in [0,100]%",
+      "test": "ASCVD M/white in [2.0,20.0]%",
       "passed": true,
       "actual": "6.7",
-      "expected": "[0,100]%"
+      "expected": "[2.0,20.0]% (never 100)"
     },
     {
-      "test": "ASCVD F/white in [0,100]%",
+      "test": "ASCVD F/white in [0.1,12.0]%",
       "passed": true,
-      "actual": "100.0",
-      "expected": "[0,100]%"
+      "actual": "2.6",
+      "expected": "[0.1,12.0]% (never 100)"
     },
     {
-      "test": "ASCVD M/aa in [0,100]%",
+      "test": "ASCVD M/aa in [2.0,20.0]%",
       "passed": true,
       "actual": "7.2",
-      "expected": "[0,100]%"
+      "expected": "[2.0,20.0]% (never 100)"
     },
     {
-      "test": "ASCVD F/aa in [0,100]%",
+      "test": "ASCVD F/aa in [0.1,12.0]%",
       "passed": true,
       "actual": "4.3",
-      "expected": "[0,100]%"
+      "expected": "[0.1,12.0]% (never 100)"
     },
     {
       "test": "High-risk CVD patient ASCVD > 15%",
@@ -205,6 +205,5 @@
       "actual": "RCT",
       "expected": "RCT"
     }
-  ],
-  "run_at": "2026-07-04T14:40:41.876700+00:00"
+  ]
 }

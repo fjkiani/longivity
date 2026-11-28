@@ -1,7 +1,8 @@
 "use client";
 import { useState, useMemo } from "react";
 
-// Levine 2018 Gompertz PH coefficients (PMID 29676998, Supplementary Table S1)
+// Levine 2018 Gompertz PH — ported from phenoage_gompertz_coefficients_levine2018.json
+// Creatinine weight applies to µmol/L (mg/dL × 88.42). Mortality horizon T = 120 months.
 const WEIGHTS: Record<string, number> = {
   albumin:      -0.0336,
   creatinine:    0.0095,
@@ -10,20 +11,21 @@ const WEIGHTS: Record<string, number> = {
   lymphocyte:   -0.0120,
   mcv:           0.0268,
   rdw:           0.3306,
-  alk_phos:      0.00188,
+  alk_phos:      0.0019,
   wbc:           0.0554,
 };
 const INTERCEPT = -19.9067;
 const AGE_WEIGHT = 0.0804;
 const GAMMA = 0.0076927;
-const T = 10;
+const T = 120;
 const OFFSET = 141.50225;
-const DENOM_COEF = 0.00553;
-const LN_NUM_COEF = 0.0076927;
+const LN_NUM_COEF = -0.00553;
+const DENOM = 0.090165;
+const CREAT_MGDL_TO_UMOLL = 88.42;
 
 const DEFAULTS: Record<string, number> = {
   albumin: 45,       // g/L
-  creatinine: 0.9,   // mg/dL
+  creatinine: 0.9,   // mg/dL → converted to µmol/L before weight
   glucose: 5.27,     // mmol/L
   crp_log: -2.12,    // ln(mg/dL)
   lymphocyte: 28,    // %
@@ -45,15 +47,26 @@ const LABELS: Record<string, { label: string; unit: string; min: number; max: nu
   wbc:        { label: "WBC",           unit: "10³/µL",    min: 2,    max: 15,   step: 0.1 },
 };
 
+function markerValue(key: string, vals: Record<string, number>): number {
+  const raw = vals[key];
+  if (key === "creatinine") return raw * CREAT_MGDL_TO_UMOLL;
+  return raw;
+}
+
 function computePhenoAge(vals: Record<string, number>, age: number): number | null {
   const keys = Object.keys(WEIGHTS);
   const missing = keys.filter((k) => vals[k] == null);
   if (missing.length > 0) return null;
 
-  const xb = INTERCEPT + AGE_WEIGHT * age + keys.reduce((sum, k) => sum + WEIGHTS[k] * vals[k], 0);
-  const m = 1 - Math.exp(-Math.exp(xb) * (Math.exp(GAMMA * T) - 1) / GAMMA);
+  const xb =
+    INTERCEPT +
+    AGE_WEIGHT * age +
+    keys.reduce((sum, k) => sum + WEIGHTS[k] * markerValue(k, vals), 0);
+  const m = 1 - Math.exp((-Math.exp(xb) * (Math.exp(GAMMA * T) - 1)) / GAMMA);
   if (m <= 0 || m >= 1) return null;
-  const phenoage = OFFSET + Math.log(-Math.log(1 - m) / DENOM_COEF) / LN_NUM_COEF;
+  const inner = LN_NUM_COEF * Math.log(1 - m);
+  if (!(inner > 0) || !Number.isFinite(inner)) return null;
+  const phenoage = OFFSET + Math.log(inner) / DENOM;
   return +phenoage.toFixed(1);
 }
 
@@ -83,19 +96,17 @@ export default function PhenoAgeCalculator() {
     setVals({ ...PRESETS[idx].vals });
   }
 
-  // Bar chart: contribution of each marker
   const contributions = useMemo(() => {
     return Object.entries(WEIGHTS).map(([k, w]) => ({
       key: k,
       label: LABELS[k].label,
-      contrib: w * (vals[k] ?? 0),
+      contrib: w * markerValue(k, vals),
     }));
   }, [vals]);
   const maxAbs = Math.max(...contributions.map((c) => Math.abs(c.contrib)), 0.01);
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-      {/* Presets */}
       <div className="flex border-b border-gray-100 bg-gray-50">
         {PRESETS.map((p, i) => (
           <button
@@ -113,9 +124,7 @@ export default function PhenoAgeCalculator() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-0 divide-y md:divide-y-0 md:divide-x divide-gray-100">
-        {/* Left: sliders */}
         <div className="p-5 space-y-3">
-          {/* Age */}
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold text-gray-500 w-24 shrink-0">Age</span>
             <input
@@ -144,9 +153,7 @@ export default function PhenoAgeCalculator() {
           </div>
         </div>
 
-        {/* Right: result + bar chart */}
         <div className="p-5 flex flex-col gap-4">
-          {/* Big result */}
           <div className={`rounded-xl border p-4 ${bgColor}`}>
             <div className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">PhenoAge</div>
             <div className={`text-5xl font-black tabular-nums ${color}`}>
@@ -164,7 +171,6 @@ export default function PhenoAgeCalculator() {
             <div className={`text-xs font-bold mt-1 ${color}`}>{label}</div>
           </div>
 
-          {/* Contribution bars */}
           <div>
             <div className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Marker Contributions to xb</div>
             <div className="space-y-1.5">

@@ -76,8 +76,14 @@ async def test_longevity_evidence_service_berberine_live():
     for p in papers[:3]:
         assert str(p.get("pmid", "")).isdigit()
         assert p.get("title")
-    assert float(out.get("confidence") or 0) > 0
     assert out.get("evidence_tier") not in (None, "")
+    # No-LLM abstract digest: NON_SYNTHESIZED / confidence 0 — never fake TIER_2_MODERATE
+    if out.get("abstract_digest") or out.get("evidence_tier") == "NON_SYNTHESIZED":
+        assert out.get("evidence_tier") == "NON_SYNTHESIZED"
+        assert out.get("synthesis_title") == "PubMed Abstract Digest (No LLM)"
+        assert out.get("evidence_tier") != "TIER_2_MODERATE"
+    else:
+        assert float(out.get("confidence") or 0) > 0
     summary = out.get("summary") or out.get("synthesis") or ""
     assert len(summary) > 80, f"summary too short / stub: {summary!r}"
     assert "PMID" in summary, f"grounded summary must cite PMIDs: {summary!r}"
@@ -131,6 +137,11 @@ async def test_map_rejects_found_n_papers_stub():
     assert "PMID" in summary
     assert "Found 19 papers" not in summary
     assert "Live PubMed retrieval returned" in summary
+    # Abstract-concat fallback must not badge TIER_2_MODERATE
+    assert out.get("evidence_tier") in ("NON_SYNTHESIZED", "INSUFFICIENT")
+    assert out.get("evidence_tier") != "TIER_2_MODERATE"
+    assert out.get("synthesis_title") == "PubMed Abstract Digest (No LLM)"
+    assert out.get("abstract_digest") is True
 
 
 _MOCK_ESEARCH = (

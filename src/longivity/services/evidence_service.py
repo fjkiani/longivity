@@ -141,6 +141,8 @@ class LongevityEvidenceService:
             "confidence": result.get("confidence", 0.0),
             "fallback": bool(result.get("fallback", False)) if papers else True,
             "cached": False,
+            "synthesis_title": result.get("synthesis_title") or "Synthesis",
+            "abstract_digest": bool(result.get("abstract_digest")),
         }
         if papers:
             output["fallback"] = False
@@ -535,8 +537,10 @@ def _map_research_question_result(raw: dict) -> dict:
         or re.match(r"^found\s+\d+\s+papers\.?$", summary_text, re.I) is not None
         or len(summary_text) < 40
     )
+    synthesis_title = "Synthesis"
+    abstract_digest = False
     if is_placeholder and papers:
-        # Deterministic grounded abstract summary (no LLM required)
+        # Deterministic grounded abstract summary (no LLM) — not a scored evidence tier
         lines = []
         for p in papers[:5]:
             year = p.get("year") or "n.d."
@@ -549,16 +553,22 @@ def _map_research_question_result(raw: dict) -> dict:
             f"Live PubMed retrieval returned {len(papers)} papers. "
             + " ".join(lines)
         )
+        abstract_digest = True
+        synthesis_title = "PubMed Abstract Digest (No LLM)"
+        evidence_tier = "NON_SYNTHESIZED"
+        confidence = 0.0
     else:
         summary = summary_text
 
     return {
         "synthesis": summary,
         "summary": summary,
+        "synthesis_title": synthesis_title,
         "papers": papers,
         "evidence_tier": evidence_tier,
         "confidence": confidence,
         "fallback": False if papers else True,
+        "abstract_digest": abstract_digest,
         "portal_results": portal_results,
         "synthesized_findings": synthesized,
         "moat_analysis": raw.get("moat_analysis") or {},
