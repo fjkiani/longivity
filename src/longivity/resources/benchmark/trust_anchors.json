@@ -35,9 +35,10 @@
       "citation": "Goff DC Jr et al. J Am Coll Cardiol. 2014. PMID 24222018",
       "pmid": "24222018",
       "doi": null,
-      "claim": "4 sex/race strata. 10-year ASCVD risk. Validated in REGARDS and MESA cohorts. Standard of care in ACC/AHA guidelines.",
+      "claim": "4 sex/race strata. 10-year ASCVD risk. Validated in REGARDS and MESA cohorts. Standard of care in ACC/AHA guidelines. Eval bands are clinically grounded (never a trivial 0–100% rubber-stamp).",
       "validated_ranges": {
-        "risk_range_pct": [0, 100],
+        "untreated_age55_tc210_hdl45_sbp130_M_pct": [2.0, 20.0],
+        "untreated_age55_tc210_hdl45_sbp130_F_pct": [0.1, 12.0],
         "high_risk_threshold_pct": 20,
         "intermediate_risk_threshold_pct": 7.5
       },
@@ -104,22 +105,25 @@
     },
     {
       "id": "mr_metformin",
-      "name": "Metformin Pathway → Biological Age Deceleration (Mendelian Randomization)",
+      "name": "Fasting Glucose → PhenoAge (MR proxy for metformin pathway)",
       "type": "MR_VALIDATED",
       "citation": "Dugué PA et al. Aging Cell. 2021. PMID 34385711",
       "pmid": "34385711",
       "doi": null,
-      "claim": "Genetically predicted lower fasting glucose causally reduces PhenoAge acceleration. IVW p=0.02. Metformin acts on this pathway (AMPK/mTOR). Glucose is the #1 PhenoAge accelerator by coefficient (0.1953).",
+      "claim": "Genetically predicted lower fasting glucose causally reduces PhenoAge acceleration (IVW p=0.02). This is a pathway PROXY for metformin (AMPK/mTOR), not direct compound MR — metformin itself is RCT-tier, never MR_VALIDATED.",
       "mr_details": {
         "exposure": "fasting_glucose_genetically_predicted",
         "outcome": "biological_age_acceleration",
         "method": "IVW",
         "p_value": 0.02,
-        "direction": "protective"
+        "direction": "protective",
+        "is_proxy": true,
+        "proxy_for_compound": "metformin"
       },
       "diseases": ["T2D"],
       "compound_id": "metformin",
-      "evidence_tier": "MR_VALIDATED"
+      "evidence_tier": "MR_PROXY",
+      "is_proxy": true
     },
     {
       "id": "apoe_diplotype",

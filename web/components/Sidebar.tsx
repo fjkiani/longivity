@@ -15,6 +15,7 @@ const navItems = [
       </svg>
     ),
   },
+  // Deliberate nav: /clinic/dashboard is the intelligence worklist (not an orphan dead-end)
   {
     href: "/clinic/dashboard",
     label: "Worklist",

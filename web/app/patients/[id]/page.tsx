@@ -1099,18 +1099,43 @@ function PatientPageInner() {
                     </label>
                   ))}
                 </div>
-                {latestClock && (
-                  <p className="text-xs text-[var(--ink-muted)] border-t border-[var(--border)] pt-3">
-                    Last clocks: {latestClock.captured_at?.slice?.(0, 19) || "—"}
-                    {latestClock.phenoage_estimate != null
-                      ? ` · PhenoAge ${latestClock.phenoage_estimate}`
-                      : ""}
-                    {latestClock.bio_age != null ? ` · bio age ${latestClock.bio_age}` : ""}
-                    {latestClock.panel_id
-                      ? ` · panel ${String(latestClock.panel_id).slice(0, 8)}`
-                      : ""}
-                  </p>
-                )}
+                {(clinicalProfile?.epigenetic_clocks &&
+                  Object.keys(clinicalProfile.epigenetic_clocks).length > 0) ||
+                latestClock ? (
+                  <div className="text-xs text-[var(--ink-muted)] border-t border-[var(--border)] pt-3 space-y-2">
+                    <div className="uppercase tracking-wide text-[10px] font-semibold">
+                      Epigenetic clocks
+                    </div>
+                    {clinicalProfile?.epigenetic_clocks &&
+                    Object.keys(clinicalProfile.epigenetic_clocks).length > 0 ? (
+                      <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {Object.entries(clinicalProfile.epigenetic_clocks).map(([k, v]) => (
+                          <li
+                            key={k}
+                            className="flex justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 py-1.5"
+                          >
+                            <span className="capitalize truncate">{k.replace(/_/g, " ")}</span>
+                            <span className="font-mono text-[var(--ink)] shrink-0">{String(v)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>No clock values on clinical profile yet.</p>
+                    )}
+                    {latestClock && (
+                      <p>
+                        Last record: {latestClock.captured_at?.slice?.(0, 19) || "—"}
+                        {latestClock.phenoage_estimate != null
+                          ? ` · PhenoAge ${latestClock.phenoage_estimate}`
+                          : ""}
+                        {latestClock.bio_age != null ? ` · bio age ${latestClock.bio_age}` : ""}
+                        {latestClock.panel_id
+                          ? ` · panel ${String(latestClock.panel_id).slice(0, 8)}`
+                          : ""}
+                      </p>
+                    )}
+                  </div>
+                ) : null}
               </div>
 
               <div>
