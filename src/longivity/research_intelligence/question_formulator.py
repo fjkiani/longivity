@@ -129,40 +129,62 @@ Return JSON only:
         Improved extraction: tries to find compound names, not just first word.
         """
         import re
-        
-        disease = context.get("disease", "cancer").replace("_", " ")
-        
+
+        hallmark = (context.get("hallmark") or "").replace("_", " ").strip()
+        disease = (context.get("disease") or hallmark or "aging longevity").replace("_", " ")
+
         # Check context first for compound/drug (more reliable than extracting from question)
         compound = context.get("compound") or context.get("drug") or context.get("food")
         if compound and compound.lower() not in ["unknown", "unknown drug", "unknown compound"]:
-            # Use compound from context
-            pass  # compound is already set, skip extraction
+            pass  # compound is already set from context
         else:
             compound = None  # Will be extracted from question below
-        
+
+        # Longevity compound-evidence path: use the caller query directly
+        if context.get("type") == "compound_evidence" and compound:
+            topic = hallmark or "aging longevity"
+            pubmed_queries = [
+                f'"{compound}" AND ({topic} OR aging OR longevity)',
+                f"{compound} AND aging AND longevity",
+                question,
+            ]
+            return {
+                "primary_question": question,
+                "entities": {
+                    "compound": compound,
+                    "disease": disease,
+                    "hallmark": hallmark,
+                    "mechanisms_of_interest": [],
+                },
+                "sub_questions": [
+                    f"What mechanisms does {compound} target in aging?",
+                    f"What clinical evidence exists for {compound} and {topic}?",
+                ],
+                "portal_queries": {"pubmed": pubmed_queries},
+            }
+
         # Better compound extraction: look for common patterns (only if not in context)
         question_lower = question.lower()
         question_original = question
-        
+
         # Common compound patterns (specific compounds first)
         compound_patterns = [
-            r"(purple\s+potatoes?|sweet\s+potatoes?)",
-            r"(vitamin\s+[A-Z])",
+            r"(berberine|metformin|rapamycin|spermidine|folate)",
+            r"(vitamin\s+[A-Z0-9]+)",
+            r"(omega[\s\-]?3|fish\s+oil)",
             r"(green\s+tea|EGCG)",
             r"(curcumin|turmeric)",
-            r"(platinum\s+resistance|platinum)",
             r"(BRCA1|BRCA2|BRCA)",
         ]
-        
-        compound = None
-        for pattern in compound_patterns:
-            match = re.search(pattern, question_lower, re.IGNORECASE)
-            if match:
-                # Extract from original question to preserve capitalization
-                start, end = match.span()
-                compound = question_original[start:end].strip()
-                break
-        
+
+        if not compound:
+            for pattern in compound_patterns:
+                match = re.search(pattern, question_lower, re.IGNORECASE)
+                if match:
+                    start, end = match.span()
+                    compound = question_original[start:end].strip()
+                    break
+
         # Pattern: "How do/does X help/interact/target..." - extract X (stop at action verb)
         # Use non-greedy match to stop at first action verb
         action_verbs = r"(?:help|target|prevent|interact|work|affect|inhibit|activate|with|in)"

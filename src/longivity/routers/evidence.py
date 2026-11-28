@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from longivity.db.database import get_db
 from longivity.db.models import BiomarkerPanel, Patient, PanelValue
-from longivity.core.auth import get_current_user
+from longivity.core.deps import get_current_user
 from longivity.services.evidence_service import get_evidence_service
 
 logger = logging.getLogger(__name__)

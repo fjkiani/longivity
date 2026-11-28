@@ -13,15 +13,19 @@ Pass criteria:
   - Boundary inputs produce valid numeric output
 
 Run:
-    PYTHONPATH=/workspace/longivity python tests/eval/edge_case_eval.py
+    PYTHONPATH=src python tests/eval/edge_case_eval.py
 """
 
 import sys
 import json
 import traceback
 from datetime import datetime
+from pathlib import Path
 
-sys.path.insert(0, "/workspace/longivity/src")
+_ROOT = Path(__file__).resolve().parents[2]
+_SRC = _ROOT / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
 
 from longivity.services.longevity_phenoage_level0 import run_longevity_assessment_level0
 
@@ -360,7 +364,7 @@ def main() -> bool:
     print(f"Zero crashes: {'✓' if total_crash == 0 else '✗'}")
     print(f"Overall: {result_str}")
 
-    out_path = "/workspace/longivity/tests/eval/edge_case_results.json"
+    out_path = str(Path(__file__).resolve().parent / "edge_case_results.json")
     with open(out_path, "w") as f:
         json.dump({
             "run_at": datetime.utcnow().isoformat() + "+00:00",

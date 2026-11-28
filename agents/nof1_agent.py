@@ -37,9 +37,29 @@ def nof1_agent_node(state: Dict[str, Any]) -> Dict[str, Any]:
             return {**state, "nof1_status": "error", "nof1_protocol": None}
 
     patient_id = state.get("patient_id", "ANON")
-    age = state.get("age", 0)
-    biomarkers = state.get("biomarkers", {})
-    compound_recs = state.get("compound_recommendations", [])
+    current_input = state.get("current_input") or {}
+    age = state.get("age") or current_input.get("age") or current_input.get("chronological_age") or 0
+    biomarkers = state.get("biomarkers") or current_input.get("biomarkers") or {}
+
+    # Align with biomarker_agent / report_assembler state keys
+    compound_recs = state.get("compound_recommendations") or []
+    if not compound_recs:
+        compound_recs = state.get("compound_result") or []
+    if isinstance(compound_recs, dict):
+        compound_recs = (
+            compound_recs.get("recommendations")
+            or compound_recs.get("compounds")
+            or compound_recs.get("items")
+            or []
+        )
+    if not isinstance(compound_recs, list):
+        compound_recs = []
+
+    # Also accept hallmark scorer shape nested under biomarker_report
+    if not compound_recs:
+        br = state.get("biomarker_report") or {}
+        if isinstance(br, dict):
+            compound_recs = br.get("compound_recommendations") or br.get("compounds") or []
 
     if not compound_recs:
         logger.info("nof1_agent: no compound recommendations in state — skipping")

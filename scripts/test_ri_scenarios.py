@@ -678,7 +678,10 @@ async def main():
 
 
 if __name__ == "__main__":
-    import nest_asyncio
-    nest_asyncio.apply()
-    exit_code = asyncio.get_event_loop().run_until_complete(main())
+    try:
+        import nest_asyncio
+        nest_asyncio.apply()
+    except ImportError:
+        pass
+    exit_code = asyncio.run(main())
     sys.exit(exit_code)

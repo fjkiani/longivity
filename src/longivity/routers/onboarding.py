@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.deps import CurrentUser, DB
 from ..db.models import (
-    BiomarkerPanel, BiomarkerValue, Clinic, OnboardingJob, Patient
+    BiomarkerPanel, Clinic, OnboardingJob, PanelValue, Patient
 )
 
 logger = logging.getLogger("longivity.onboarding")
@@ -190,7 +190,7 @@ async def _seed_demo_patients(job_id: str, clinic_id: str, db: AsyncSession) -> 
                 await session.flush()
 
                 for v in panel_data["values"]:
-                    bv = BiomarkerValue(
+                    bv = PanelValue(
                         panel_id=panel.id,
                         marker_key=v["marker_key"],
                         marker_display=v.get("marker_display", v["marker_key"].replace("_", " ").title()),

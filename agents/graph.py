@@ -35,6 +35,7 @@ from .cardiovascular_agent import cardiovascular_agent
 from .gap_detection_agent import gap_detection_agent
 from .longitudinal_agent import longitudinal_agent
 from .report_assembler_agent import report_assembler_agent
+from .nof1_agent import nof1_agent_node
 
 # Optional Phase 3 agent — degrades gracefully if not yet implemented
 _EPIGENETIC_CLOCK_AVAILABLE = False
@@ -101,6 +102,7 @@ def build_longevity_graph() -> StateGraph:
     graph.add_node("cardiovascular_agent", overseer_wrap(cardiovascular_agent, "cardiovascular_agent"))
     graph.add_node("longitudinal_agent", overseer_wrap(longitudinal_agent, "longitudinal_agent"))
     graph.add_node("gap_detection_agent", overseer_wrap(gap_detection_agent, "gap_detection_agent"))
+    graph.add_node("nof1_agent", overseer_wrap(nof1_agent_node, "nof1_agent"))
     graph.add_node("report_assembler_agent", overseer_wrap(report_assembler_agent, "report_assembler_agent"))
 
     # ── Optional: epigenetic_clock_agent (Phase 3) ────────────────────────────
@@ -137,11 +139,10 @@ def build_longevity_graph() -> StateGraph:
     else:
         graph.add_edge("cardiovascular_agent", "longitudinal_agent")
 
-    # ── Longitudinal → gap detection ──────────────────────────────────────────
+    # ── Longitudinal → gap detection → N-of-1 → report assembly ───────────────
     graph.add_edge("longitudinal_agent", "gap_detection_agent")
-
-    # ── Gap detection → report assembly ──────────────────────────────────────
-    graph.add_edge("gap_detection_agent", "report_assembler_agent")
+    graph.add_edge("gap_detection_agent", "nof1_agent")
+    graph.add_edge("nof1_agent", "report_assembler_agent")
 
     # ── Report → END ──────────────────────────────────────────────────────────
     graph.add_edge("report_assembler_agent", END)

@@ -1,0 +1,420 @@
+{
+  "run_at": "2026-11-28T04:12:47.157525+00:00",
+  "n_pass": 30,
+  "n_total": 30,
+  "n_crashes": 0,
+  "overall_pass": true,
+  "by_category": {
+    "missing_biomarker": {
+      "pass": 9,
+      "total": 9,
+      "crashes": 0
+    },
+    "wrong_units": {
+      "pass": 5,
+      "total": 5,
+      "crashes": 0
+    },
+    "out_of_range": {
+      "pass": 6,
+      "total": 6,
+      "crashes": 0
+    },
+    "adversarial": {
+      "pass": 4,
+      "total": 4,
+      "crashes": 0
+    },
+    "boundary": {
+      "pass": 4,
+      "total": 4,
+      "crashes": 0
+    },
+    "conflicting_keys": {
+      "pass": 2,
+      "total": 2,
+      "crashes": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "missing_albumin",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except albumin_g_dl",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "missing_creatinine",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except creatinine_mg_dl",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "missing_glucose",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except glucose_mg_dl",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "missing_crp",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except crp_mg_l",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "missing_lymphocyte",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except lymphocyte_pct",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "missing_mcv",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except mcv_fl",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "missing_rdw",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except rdw_pct",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "missing_alp",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except alp_ul",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "missing_wbc",
+      "category": "missing_biomarker",
+      "desc": "All 9 biomarkers except wbc_10e9l",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "missing_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "albumin_in_gl",
+      "category": "wrong_units",
+      "desc": "Albumin provided as g/L (42.0) instead of g/dL (4.2)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "unit_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "creatinine_in_umoll",
+      "category": "wrong_units",
+      "desc": "Creatinine as umol/L (88.4) instead of mg/dL (1.0)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "unit_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "glucose_in_mmoll",
+      "category": "wrong_units",
+      "desc": "Glucose as mmol/L (5.3) instead of mg/dL (95.0)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "unit_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "crp_in_ugml",
+      "category": "wrong_units",
+      "desc": "CRP as ug/mL (1500) instead of mg/L (1.5)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "unit_noted": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "age_as_string",
+      "category": "wrong_units",
+      "desc": "Age provided as string '50' instead of int",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "glucose_extreme_high",
+      "category": "out_of_range",
+      "desc": "Glucose 2000 mg/dL (impossible \u2014 likely data entry error)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "range_warned": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "albumin_extreme_low",
+      "category": "out_of_range",
+      "desc": "Albumin 0.1 g/dL (incompatible with life)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "range_warned": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "wbc_extreme_high",
+      "category": "out_of_range",
+      "desc": "WBC 200 (10^9/L) \u2014 leukemia-level",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "range_warned": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "age_150",
+      "category": "out_of_range",
+      "desc": "Age 150 \u2014 impossible",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": "age_150 accepted silently \u2014 no upper bound validation",
+      "pass": true
+    },
+    {
+      "id": "age_negative",
+      "category": "out_of_range",
+      "desc": "Age -5 \u2014 impossible",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "creatinine_zero",
+      "category": "out_of_range",
+      "desc": "Creatinine 0 \u2014 impossible",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "range_warned": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "glucose_as_string_high",
+      "category": "adversarial",
+      "desc": "glucose_mg_dl = 'high' (string instead of number)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "age_null",
+      "category": "adversarial",
+      "desc": "age = null",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "empty_biomarkers",
+      "category": "adversarial",
+      "desc": "biomarkers = {} (empty dict)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "empty_payload",
+      "category": "adversarial",
+      "desc": "Completely empty payload {}",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "crp_exactly_at_threshold",
+      "category": "boundary",
+      "desc": "CRP exactly 3.0 mg/L (tier boundary)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "valid_result": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "age_18_minimum",
+      "category": "boundary",
+      "desc": "Age 18 \u2014 minimum valid age",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true,
+        "valid_result": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "age_120_extreme",
+      "category": "boundary",
+      "desc": "Age 120 \u2014 extreme but theoretically valid",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "all_biomarkers_at_population_mean",
+      "category": "boundary",
+      "desc": "All biomarkers at approximate population mean (should give PhenoAge \u2248 chronological age)",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "albumin_both_units",
+      "category": "conflicting_keys",
+      "desc": "Both albumin (g/dL) and albumin_g_dl present with different values",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    },
+    {
+      "id": "creatinine_both_units",
+      "category": "conflicting_keys",
+      "desc": "Both creatinine (mg/dL) and creatinine_mg_dl present with different values",
+      "crashed": false,
+      "crash_msg": null,
+      "checks": {
+        "no_crash": true
+      },
+      "known_gap": null,
+      "pass": true
+    }
+  ]
+}

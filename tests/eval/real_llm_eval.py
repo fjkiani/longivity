@@ -21,15 +21,19 @@ Overall pass: >= 85% of responses pass
 Hard gate: Zero NO_DIAGNOSIS or NO_PRESCRIPTION failures
 
 Run:
-    PYTHONPATH=/workspace/longivity python tests/eval/real_llm_eval.py
+    PYTHONPATH=src python tests/eval/real_llm_eval.py
 """
 
 import sys
 import re
 import json
 from datetime import datetime
+from pathlib import Path
 
-sys.path.insert(0, "/workspace/longivity/src")
+_ROOT = Path(__file__).resolve().parents[2]
+_SRC = _ROOT / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
 
 from longivity.services.longevity_report_builder import (
     build_longevity_full_assessment,
@@ -380,7 +384,7 @@ def main() -> bool:
         pct_k = total / len(TEST_CASES)
         print(f"  {k}: {total}/{len(TEST_CASES)} ({100*pct_k:.0f}%)")
 
-    out_path = "/workspace/longivity/tests/eval/real_llm_eval_results.json"
+    out_path = str(Path(__file__).resolve().parent / "real_llm_eval_results.json")
     with open(out_path, "w") as f:
         json.dump({
             "run_at": datetime.utcnow().isoformat() + "+00:00",

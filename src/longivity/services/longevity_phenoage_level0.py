@@ -117,17 +117,37 @@ def extract_phenoage_marker_values(payload: Dict[str, Any]) -> Tuple[Dict[str, f
         out["albumin"] = aa
         if aa < 15 or aa > 70:
             prev = notes.get("albumin")
-            msg = "albumin g/L outside expected serum range — verify units"
+            msg = (
+                "albumin out of range — physiologically implausible / extreme serum value "
+                "(impossible without unit error or data entry failure); verify units"
+            )
             notes["albumin"] = f"{prev}; {msg}" if prev else msg
+
+    # Reject creatinine <= 0 before conversion when explicitly mg/dL
+    raw_cr_mgdl = _coerce_float(L.get("creatinine_mg_dl"))
+    if raw_cr_mgdl is not None and raw_cr_mgdl <= 0:
+        notes["creatinine"] = (
+            "creatinine out of range — physiologically impossible (≤0); "
+            "invalid lab value rejected from PhenoAge mortality math"
+        )
 
     cr = _coerce_float(L.get("creatinine_umol_l") or L.get("creatinine_umol"))
     if cr is None and L.get("creatinine_mg_dl") is not None:
-        cr = float(L["creatinine_mg_dl"]) * CREAT_MGDL_TO_UMOLL
-        notes["creatinine"] = "converted creatinine_mg_dl -> µmol/L (*88.42)"
+        raw_cr = _coerce_float(L["creatinine_mg_dl"])
+        if raw_cr is not None and raw_cr > 0:
+            cr = raw_cr * CREAT_MGDL_TO_UMOLL
+            notes["creatinine"] = (
+                (notes.get("creatinine") + "; " if notes.get("creatinine") else "")
+                + "converted creatinine_mg_dl -> µmol/L (*88.42)"
+            )
     if cr is None and L.get("creatinine") is not None:
         raw = _coerce_float(L["creatinine"])
         if raw is not None:
-            if raw <= 10.0:
+            if raw <= 0:
+                notes["creatinine"] = (
+                    "creatinine out of range — physiologically impossible (≤0); invalid lab value"
+                )
+            elif raw <= 10.0:
                 cr = raw * CREAT_MGDL_TO_UMOLL
                 notes["creatinine"] = "bare 'creatinine' interpreted as mg/dL -> µmol/L (*88.42)"
             else:
@@ -135,28 +155,45 @@ def extract_phenoage_marker_values(payload: Dict[str, Any]) -> Tuple[Dict[str, f
                 notes["creatinine"] = "bare 'creatinine' interpreted as µmol/L"
     if cr is not None:
         if cr < 10 or cr > 2000:
-            notes["creatinine"] = ((notes.get("creatinine") or "") + "; " if notes.get("creatinine") else "") + "creatinine µmol/L outside expected range — verify units"
+            notes["creatinine"] = (
+                ((notes.get("creatinine") or "") + "; " if notes.get("creatinine") else "")
+                + "creatinine out of range — physiologically implausible extreme µmol/L value; verify units"
+            )
         out["creatinine"] = cr
 
     a1c_chk = _coerce_float(L.get("hba1c_percent") or L.get("hba1c_pct") or L.get("hba1c"))
     if a1c_chk is not None and (a1c_chk < 3.0 or a1c_chk > 20.0):
-        notes["hba1c"] = "HbA1c value outside expected % range — verify units"
+        notes["hba1c"] = "HbA1c out of range — unusual % value; verify units"
 
-    gl = _coerce_float(L.get("glucose_mmol") or L.get("glucose_serum") or L.get("serum_glucose_mmol"))
+    gl = _coerce_float(
+        L.get("glucose_mmol")
+        or L.get("glucose_mmol_l")
+        or L.get("glucose_serum")
+        or L.get("serum_glucose_mmol")
+    )
     if gl is None and L.get("glucose_mg_dl") is not None:
         raw_g_mgdl = _coerce_float(L["glucose_mg_dl"])
         if raw_g_mgdl is not None and (raw_g_mgdl < 30 or raw_g_mgdl > 500):
-            notes["glucose_mg_dl"] = "glucose value outside expected range for mg/dL — verify units"
+            notes["glucose_mg_dl"] = (
+                "glucose out of range — physiologically implausible / extreme mg/dL value "
+                "(impossible without data entry error); verify units"
+            )
         if raw_g_mgdl is not None:
             gl = raw_g_mgdl * GLUCOSE_MGDL_TO_MMOLL
         else:
-            notes["glucose_serum"] = f"glucose_mg_dl value could not be parsed as a number — skipped"
-        notes["glucose_serum"] = "converted glucose_mg_dl -> mmol/L (/18.018)"
+            notes["glucose_serum"] = "glucose_mg_dl value could not be parsed as a number — skipped"
+        notes["glucose_serum"] = (
+            (notes.get("glucose_serum") + "; " if notes.get("glucose_serum") else "")
+            + "converted glucose_mg_dl -> mmol/L (/18.018)"
+        )
     if gl is not None:
         out["glucose_serum"] = gl
         if gl < 1.5 or gl > 45:
             prev = notes.get("glucose_serum")
-            msg = "glucose mmol/L outside expected range — verify units (mg/dL vs mmol/L)"
+            msg = (
+                "glucose out of range — physiologically implausible extreme mmol/L value; "
+                "verify units (mg/dL vs mmol/L)"
+            )
             notes["glucose_serum"] = f"{prev}; {msg}" if prev else msg
 
     # CRP: model uses ln(mg/dL). Prefer explicit ln; else mg/L or mg/dL.
@@ -213,11 +250,26 @@ def extract_phenoage_marker_values(payload: Dict[str, Any]) -> Tuple[Dict[str, f
                 "alkaline_phosphatase",
                 "alk_phos",
                 "alp",
+                "alp_ul",
                 "alkaline_phosphatase_u_l",
                 "alp_u_l",
             ),
         ),
-        ("wbc", ("wbc", "white_blood_cell_count", "wbc_thousand", "white_blood_cells", "wbc_1000_ul", "wbc_k_ul", "leukocytes", "leukocyte_count")),
+        (
+            "wbc",
+            (
+                "wbc",
+                "wbc_10e9l",
+                "wbc_10e9_l",
+                "white_blood_cell_count",
+                "wbc_thousand",
+                "white_blood_cells",
+                "wbc_1000_ul",
+                "wbc_k_ul",
+                "leukocytes",
+                "leukocyte_count",
+            ),
+        ),
     ):
         for a in aliases:
             v = _coerce_float(L.get(a))
@@ -225,15 +277,27 @@ def extract_phenoage_marker_values(payload: Dict[str, Any]) -> Tuple[Dict[str, f
                 out[key] = v
                 break
 
+    # CRP ug/mL alias (1 ug/mL == 1 mg/L numerically for CRP)
+    if "crp_log" not in out:
+        crp_ug = _coerce_float(L.get("crp_ug_ml") or L.get("crp_ugml"))
+        if crp_ug is not None:
+            notes["crp_log"] = "converted crp_ug_ml -> mg/L (1:1) then to ln(mg/dL)"
+            mg_dl = crp_ug * MG_L_CRP_TO_MG_DL
+            if mg_dl > 0:
+                out["crp_log"] = math.log(mg_dl)
+
     wbc_v = out.get("wbc")
     if wbc_v is not None and (wbc_v < 1.0 or wbc_v > 50.0):
-        notes["wbc"] = "WBC count outside expected range (×10³/µL) — verify units"
+        notes["wbc"] = (
+            "WBC out of range — physiologically implausible / extreme count "
+            "(×10³/µL); verify units"
+        )
     mcv_v = out.get("mcv")
     if mcv_v is not None and (mcv_v < 50 or mcv_v > 130):
-        notes["mcv"] = "MCV fL outside expected range — verify units"
+        notes["mcv"] = "MCV out of range — unusual fL value; verify units"
     rdw_v = out.get("rdw")
     if rdw_v is not None and (rdw_v < 8 or rdw_v > 30):
-        notes["rdw"] = "RDW % outside expected range — verify units"
+        notes["rdw"] = "RDW out of range — unusual % value; verify units"
 
     return out, notes
 

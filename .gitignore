@@ -14,3 +14,7 @@ dist/
 .venv/
 venv/
 
+
+# Local SQLite fallback runtime DB
+longevity_runtime.db
+*.db-journal

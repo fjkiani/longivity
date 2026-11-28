@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from typing import Optional
 
 from sqlalchemy import (
     Boolean,
@@ -38,7 +39,7 @@ class Clinic(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     plan: Mapped[str] = mapped_column(String(50), default="trial")  # trial | pro | enterprise
-    onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    onboarding_completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     users: Mapped[list["ClinicUser"]] = relationship("ClinicUser", back_populates="clinic")
@@ -70,23 +71,23 @@ class Patient(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     clinic_id: Mapped[str] = mapped_column(String(36), ForeignKey("clinics.id"), nullable=False)
-    mrn: Mapped[str | None] = mapped_column(String(100), nullable=True)  # medical record number
+    mrn: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # medical record number
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    date_of_birth: Mapped[str | None] = mapped_column(String(20), nullable=True)  # ISO date string
-    sex: Mapped[str | None] = mapped_column(String(10), nullable=True)  # male | female | other
-    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    date_of_birth: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # ISO date string
+    sex: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # male | female | other
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
 
     # Intelligence cache (written by PatientIntelligenceService)
-    intelligence_cache: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    intelligence_computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    current_state: Mapped[str | None] = mapped_column(String(50), nullable=True)  # PatientState enum value
-    urgency_score: Mapped[float | None] = mapped_column(Float, nullable=True)  # 0.0–1.0
+    intelligence_cache: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    intelligence_computed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    current_state: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # PatientState enum value
+    urgency_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # 0.0–1.0
 
     clinic: Mapped["Clinic"] = relationship("Clinic", back_populates="patients")
     panels: Mapped[list["BiomarkerPanel"]] = relationship(
@@ -111,9 +112,9 @@ class BiomarkerPanel(Base):
     patient_id: Mapped[str] = mapped_column(String(36), ForeignKey("patients.id"), nullable=False)
     drawn_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     source: Mapped[str] = mapped_column(String(100), default="manual")  # manual | quest | labcorp | pdf_upload
-    lab_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    raw_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # original parsed PDF data
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lab_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    raw_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # original parsed PDF data
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     patient: Mapped["Patient"] = relationship("Patient", back_populates="panels")
@@ -129,12 +130,12 @@ class PanelValue(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     panel_id: Mapped[str] = mapped_column(String(36), ForeignKey("biomarker_panels.id"), nullable=False)
     marker_key: Mapped[str] = mapped_column(String(100), nullable=False)  # canonical key e.g. "albumin"
-    marker_display: Mapped[str | None] = mapped_column(String(255), nullable=True)  # "Albumin, Serum"
+    marker_display: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # "Albumin, Serum"
     value: Mapped[float] = mapped_column(Float, nullable=False)
-    unit: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    ref_low: Mapped[float | None] = mapped_column(Float, nullable=True)
-    ref_high: Mapped[float | None] = mapped_column(Float, nullable=True)
-    flag: Mapped[str | None] = mapped_column(String(20), nullable=True)  # H | L | HH | LL | None
+    unit: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    ref_low: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    ref_high: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    flag: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # H | L | HH | LL | None
 
     panel: Mapped["BiomarkerPanel"] = relationship("BiomarkerPanel", back_populates="values")
 
@@ -158,21 +159,21 @@ class TestOrder(Base):
     status: Mapped[str] = mapped_column(String(50), default="pending")
 
     # Full agent output stored as JSON
-    ordering_rationale: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    recommended_panels: Mapped[list | None] = mapped_column(JSON, nullable=True)
-    requisition: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    ordering_rationale: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    recommended_panels: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    requisition: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    summary: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     # Approval metadata
-    approved_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("clinic_users.id"), nullable=True)
-    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approved_by: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("clinic_users.id"), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
 
     patient: Mapped["Patient"] = relationship("Patient", back_populates="test_orders")
-    approver: Mapped["ClinicUser | None"] = relationship("ClinicUser", foreign_keys=[approved_by])
+    approver: Mapped[Optional["ClinicUser"]] = relationship("ClinicUser", foreign_keys=[approved_by])
     results: Mapped[list["TestOrderResult"]] = relationship(
         "TestOrderResult", back_populates="order", cascade="all, delete-orphan"
     )
@@ -189,12 +190,12 @@ class TestOrderResult(Base):
     order_id: Mapped[str] = mapped_column(String(36), ForeignKey("test_orders.id"), nullable=False)
     panel_id: Mapped[str] = mapped_column(String(100), nullable=False)  # panel_id from test_panels.json
     resulted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-    result_panel_id: Mapped[str | None] = mapped_column(
+    result_panel_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("biomarker_panels.id"), nullable=True
     )  # FK to the BiomarkerPanel that contains the actual values
 
     order: Mapped["TestOrder"] = relationship("TestOrder", back_populates="results")
-    result_panel: Mapped["BiomarkerPanel | None"] = relationship("BiomarkerPanel")
+    result_panel: Mapped[Optional["BiomarkerPanel"]] = relationship("BiomarkerPanel")
 
 
 class PatientEvent(Base):
@@ -220,18 +221,18 @@ class PatientEvent(Base):
     source: Mapped[str] = mapped_column(String(50), default="system", nullable=False)
     # 'clinician' | 'system' | 'agent'
 
-    actor_id: Mapped[str | None] = mapped_column(
+    actor_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("clinic_users.id"), nullable=True
     )  # who triggered it (null = system/agent)
 
-    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    payload: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     # Event-specific data — see plan for per-type payload keys
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     # Relationships
     patient: Mapped["Patient"] = relationship("Patient", back_populates="events")
-    actor: Mapped["ClinicUser | None"] = relationship("ClinicUser", foreign_keys=[actor_id])
+    actor: Mapped[Optional["ClinicUser"]] = relationship("ClinicUser", foreign_keys=[actor_id])
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Onboarding
@@ -253,9 +254,9 @@ class OnboardingJob(Base):
     plan: Mapped[str] = mapped_column(String(50), default="trial")
     seed_demo: Mapped[bool] = mapped_column(Boolean, default=True)
     patients_created: Mapped[int] = mapped_column(default=0)
-    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     clinic: Mapped["Clinic"] = relationship("Clinic", back_populates="onboarding_jobs")

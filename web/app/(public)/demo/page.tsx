@@ -1,5 +1,6 @@
 import DemoRunner from "@/components/demo/DemoRunner";
 import { SCENARIOS } from "@/components/demo/scenarios";
+import TrustAnchorPanel from "@/components/TrustAnchorPanel";
 
 export const metadata = {
   title: "Demo — Longevity",
@@ -48,6 +49,15 @@ export default function DemoPage() {
 
           {/* Demo runner */}
           <DemoRunner scenarios={SCENARIOS} />
+
+          <div className="mt-16">
+            <h2 className="text-2xl font-black text-gray-900 mb-2">Trust Anchors</h2>
+            <p className="text-sm text-gray-600 mb-6 max-w-2xl">
+              Deterministic formulas, Mendelian randomization citations, and published thresholds
+              that ground Longevity clinical intelligence.
+            </p>
+            <TrustAnchorPanel />
+          </div>
         </div>
       </section>
 

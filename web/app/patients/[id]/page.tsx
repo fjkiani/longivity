@@ -26,6 +26,9 @@ export default function PatientPage() {
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [assessLoading, setAssessLoading] = useState(false);
+  const [nof1, setNof1] = useState<any>(null);
+  const [nof1Loading, setNof1Loading] = useState(false);
+  const [nof1Compound, setNof1Compound] = useState("berberine");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -43,13 +46,15 @@ export default function PatientPage() {
   }, [id, router]);
 
   async function loadAssessment() {
-    if (assessment) return;
+    if (assessment) return assessment;
     setAssessLoading(true);
     try {
       const a = await assessmentApi.getAssessment(id);
       setAssessment(a);
+      return a;
     } catch (e: any) {
       setError(e.message);
+      return null;
     } finally {
       setAssessLoading(false);
     }
@@ -65,10 +70,27 @@ export default function PatientPage() {
     }
   }
 
+  async function loadNof1(compoundId?: string) {
+    const cid = compoundId || nof1Compound || "berberine";
+    setNof1Compound(cid);
+    setNof1Loading(true);
+    try {
+      const protocol = await assessmentApi.getNof1(id, cid);
+      setNof1(protocol);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setNof1Loading(false);
+    }
+  }
+
   function handleTabChange(t: Tab) {
     setTab(t);
     if (t === "assessment") loadAssessment();
     if (t === "trends") loadLongitudinal();
+    if (t === "nof1") {
+      loadAssessment().then(() => loadNof1());
+    }
   }
 
   const latestPanel = panels[0] || null;
@@ -112,7 +134,20 @@ export default function PatientPage() {
     { key: "biomarkers", label: "Biomarkers" },
     { key: "assessment", label: "Assessment" },
     { key: "trends", label: "Trends" },
+    { key: "nof1", label: "N-of-1 Trial" },
   ];
+
+  const compoundOptions = Array.from(
+    new Set([
+      ...(assessment?.compound_recommendations || [])
+        .map((r: any) => r.compound || r.compound_id)
+        .filter(Boolean),
+      "berberine",
+      "metformin",
+      "omega_3",
+      "rapamycin",
+    ])
+  );
 
   return (
     <div className="flex h-screen bg-gray-50">
@@ -385,6 +420,93 @@ export default function PatientPage() {
                       })}
                   </div>
                 </>
+              )}
+            </div>
+          )}
+
+          {tab === "nof1" && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-gray-200 p-4">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-700">N-of-1 Trial Protocol</h3>
+                    <p className="text-xs text-gray-500 mt-1">
+                      20-week ABAB crossover (baseline → intervention → washout → re-measure). RUO — clinician-in-the-loop.
+                    </p>
+                  </div>
+                  <div className="flex gap-2 items-center">
+                    <select
+                      value={nof1Compound}
+                      onChange={(e) => setNof1Compound(e.target.value)}
+                      className="text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white"
+                    >
+                      {compoundOptions.map((c) => (
+                        <option key={c} value={c}>{String(c).replace(/_/g, " ")}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => loadNof1(nof1Compound)}
+                      className="bg-green-600 hover:bg-green-700 text-white text-sm font-medium px-4 py-2 rounded-lg"
+                    >
+                      Generate
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {nof1Loading ? (
+                <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-sm text-gray-400">
+                  Generating N-of-1 protocol…
+                </div>
+              ) : nof1 ? (
+                <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+                  <div className="flex flex-wrap gap-3 text-sm">
+                    <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-mono text-xs">
+                      {nof1.trial_id || nof1.protocol_id || "protocol"}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+                      {(nof1.compound_id || nof1Compound || "").replace(/_/g, " ")}
+                    </span>
+                    {nof1.evidence_tier && (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium">
+                        {nof1.evidence_tier}
+                      </span>
+                    )}
+                  </div>
+                  {nof1.phases && (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {(Array.isArray(nof1.phases) ? nof1.phases : Object.entries(nof1.phases).map(([k, v]) => ({ name: k, ...(v as any) }))).map((phase: any, i: number) => (
+                        <div key={i} className="border border-gray-100 rounded-lg p-3">
+                          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                            {phase.name || phase.phase || `Phase ${i + 1}`}
+                          </div>
+                          <div className="text-sm text-gray-800">
+                            {phase.duration_weeks ? `${phase.duration_weeks} weeks` : null}
+                            {phase.description ? ` — ${phase.description}` : null}
+                            {!phase.duration_weeks && !phase.description ? JSON.stringify(phase).slice(0, 160) : null}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {nof1.safety_flags?.length > 0 && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                      <div className="text-xs font-semibold text-amber-800 mb-1">Safety flags</div>
+                      <ul className="text-sm text-amber-900 list-disc pl-5 space-y-1">
+                        {nof1.safety_flags.map((f: any, i: number) => (
+                          <li key={i}>{typeof f === "string" ? f : f.message || JSON.stringify(f)}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <pre className="text-xs bg-gray-50 border border-gray-100 rounded-lg p-3 overflow-auto max-h-80 text-gray-700">
+                    {JSON.stringify(nof1, null, 2)}
+                  </pre>
+                </div>
+              ) : (
+                <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-sm text-gray-400">
+                  Select a compound and generate an N-of-1 protocol.
+                </div>
               )}
             </div>
           )}
