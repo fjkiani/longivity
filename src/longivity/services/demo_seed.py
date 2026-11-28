@@ -92,6 +92,10 @@ _SAFE_ESCALATION_VALUES: dict[str, float] = {
     "ferritin_inflam": 80.0,
     "lymphocyte_pct": 28.0,
     "alp": 70.0,
+    # Hormone floors (ESC-022/023 trigger below 400/300)
+    "testosterone_total": 450.0,
+    "free_testosterone": 10.0,
+    "estradiol": 40.0,
 }
 
 # Registry-keyed hallmark drivers (no dual alias padding).
@@ -132,11 +136,12 @@ def _tier1_pad_values(
     drive_hallmarks: bool = False,
 ) -> list[dict]:
     """
-    Ensure ≥80% tier_1 coverage without wiping clinical DEMO values.
+    Ensure ≥80% tier_1 coverage for high-coverage journeys.
 
     - Canonicalize aliases first (glucose_mg_dl→glucose, crp→hscrp, …).
-    - Never overwrite keys already present on the panel (DEMO-003 LDL/ApoB stay).
-    - Only fill missing tier_1 slots with safe (non-escalating) values.
+    - Fill missing tier_1 slots with safe (non-escalating) values only.
+    - Neutralize all escalations so the patient can leave DATA_INCOMPLETE.
+      (DEMO-003 keeps elevated LDL/ApoB via coverage=partial — never padded.)
     - When drive_hallmarks=True, elevate registry hallmark drivers in-place
       (no dual healthy-hscrp + sick-crp padding).
     """
@@ -145,9 +150,6 @@ def _tier1_pad_values(
     by_key: dict[str, dict] = {
         v["marker_key"]: dict(v) for v in _canonicalize_panel_values(existing_values)
     }
-    # Clinical keys present before padding (e.g. DEMO-003 LDL 168 / ApoB 115)
-    # must never be rewritten by escalation neutralization.
-    preserved = set(by_key.keys())
 
     for m in get_all_markers():
         if m.get("ordering_tier") != "tier_1":
@@ -194,9 +196,10 @@ def _tier1_pad_values(
             "flag": None,
         }
 
-    # High-coverage journeys clear escalations on PADDED keys only so states can
-    # progress past DATA_INCOMPLETE. Preserved clinical outliers (DEMO-003 LDL/
-    # ApoB) are never rewritten here.
+    # High-coverage journeys clear ALL escalations (including clinical outliers on
+    # the source panel) so states can progress past DATA_INCOMPLETE. Patients that
+    # must keep elevated LDL/ApoB (DEMO-003) use coverage=partial and never enter
+    # this pad path.
     try:
         import json
         from pathlib import Path
@@ -214,7 +217,7 @@ def _tier1_pad_values(
                 break
             for rule in triggered:
                 mk = rule.get("trigger_marker")
-                if not mk or mk in preserved:
+                if not mk:
                     continue
                 op = None
                 thr = None
@@ -234,6 +237,13 @@ def _tier1_pad_values(
                     new_val = thr_f + max(1.0, abs(thr_f) * 0.1)
                 else:
                     new_val = thr_f - max(0.05, abs(thr_f) * 0.05)
+                # Prefer explicit safe table when available (avoids oscillation)
+                if mk in _SAFE_ESCALATION_VALUES:
+                    safe = _SAFE_ESCALATION_VALUES[mk]
+                    if op == "lt" and safe > thr_f:
+                        new_val = safe
+                    elif op != "lt" and safe < thr_f:
+                        new_val = safe
                 prev = by_key.get(mk) or {
                     "marker_key": mk,
                     "marker_display": mk,
