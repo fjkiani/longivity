@@ -54,7 +54,7 @@
         "RDW 15.6% H",
         "Vitamin D 18 L"
       ],
-      "top_compound": "metformin (MR_VALIDATED, IVW p=0.002)",
+      "top_compound": "metformin (RCT; glucose-MR proxy only)",
       "panels": 2,
       "notes": "Baseline + 6-month follow-up showing improvement after metformin + berberine"
     },

@@ -16,8 +16,11 @@ class TestEvidenceTierAssignment:
     def test_omega3_is_mr_validated(self):
         assert get_evidence_tier("omega_3") == "MR_VALIDATED"
 
-    def test_metformin_is_mr_validated(self):
-        assert get_evidence_tier("metformin") == "MR_VALIDATED"
+    def test_metformin_is_rct_not_mr_validated(self):
+        """Glucose-MR is a pathway proxy — never laundered as MR_VALIDATED."""
+        assert get_evidence_tier("metformin") == "RCT"
+        records = get_mr_records("metformin")
+        assert records and all(r.get("is_proxy") for r in records)
 
     def test_vitamin_d3_is_mr_validated(self):
         assert get_evidence_tier("vitamin_d3") == "MR_VALIDATED"
@@ -142,7 +145,12 @@ class TestIntegrationWithLevelZero:
         assert len(recs) > 0, "Expected compound recommendations for accelerated panel"
         for rec in recs:
             assert "evidence_tier" in rec, f"Missing evidence_tier in {rec.get('compound')}"
-            assert rec["evidence_tier"] in ("MR_VALIDATED", "RCT", "OBSERVATIONAL")
+            assert rec["evidence_tier"] in (
+                "MR_VALIDATED",
+                "MR_PROXY",
+                "RCT",
+                "OBSERVATIONAL",
+            )
 
     def test_omega3_rec_has_mr_anchor(self):
         import sys

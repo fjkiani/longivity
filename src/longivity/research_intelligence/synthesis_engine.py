@@ -115,18 +115,16 @@ class ResearchSynthesisEngine:
         merged["evidence_tier"] = evidence_classification["evidence_tier"]
         merged["badges"] = evidence_classification["badges"]
 
-        # [FIX v2] Override evidence_tier from ConfidenceScorer overall_confidence if available.
-        # Uses ConfidenceScorer tier labels (STRONG/MODERATE/WEAK/INSUFFICIENT) — NOT the old
-        # heuristic labels (Supported/Consider/Insufficient) which had different thresholds.
-        # This runs AFTER _classify_evidence_tier so it always wins.
+        # [Wave 17] Map confidence onto the canonical study-design scale.
+        # STRONG confidence ≠ MR_VALIDATED — never launder scorer confidence as causal MR.
         oc = merged.get("overall_confidence")
         if oc is not None:
             if oc >= 0.70:
-                merged["evidence_tier"] = "STRONG"
+                merged["evidence_tier"] = "RCT"
             elif oc >= 0.45:
-                merged["evidence_tier"] = "MODERATE"
+                merged["evidence_tier"] = "RCT"
             elif oc >= 0.20:
-                merged["evidence_tier"] = "WEAK"
+                merged["evidence_tier"] = "OBSERVATIONAL"
             else:
                 merged["evidence_tier"] = "INSUFFICIENT"
             # Add RCT badge if rct_count >= 1 (from confidence_breakdown)
