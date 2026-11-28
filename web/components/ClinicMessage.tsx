@@ -6,6 +6,8 @@ import Link from "next/link";
 export function isUnauthorizedMessage(message: string | null | undefined): boolean {
   if (!message) return false;
   const m = message.toLowerCase();
+  // Do NOT match bare "session" / "recycl" — those false-positive on clinical
+  // copy and hide real 404 "Patient not found" after demo DB recycle.
   return (
     m.includes("401") ||
     m.includes("unauthorized") ||
@@ -15,8 +17,12 @@ export function isUnauthorizedMessage(message: string | null | undefined): boole
     m.includes("could not validate credentials") ||
     m.includes("not yet seeded") ||
     m.includes("demo environment not") ||
-    m.includes("session") ||
-    m.includes("recycl")
+    m.includes("session expired") ||
+    m.includes("session required") ||
+    m.includes("session is missing") ||
+    m.includes("demo db may have recycled") ||
+    m.includes("re-enter via /demo-login") ||
+    m.includes("re-enter demo")
   );
 }
 
