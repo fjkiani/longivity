@@ -163,6 +163,9 @@ export interface MrAnchor {
   doi?: string;
   pmid?: string | number;
   note?: string;
+  exposure?: string;
+  is_proxy?: boolean;
+  proxy_exposure?: string;
 }
 
 export interface Assessment {

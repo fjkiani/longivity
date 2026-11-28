@@ -475,6 +475,12 @@ def _power_note(evidence_tier: str, n_biomarkers: int) -> str:
             "interpret with caution given single-subject design. "
             "Aggregate with other N-of-1 results for population-level inference."
         )
+    elif evidence_tier == "MR_PROXY":
+        return (
+            "MR_PROXY tier: Mendelian randomization uses a pathway proxy exposure, "
+            "not direct compound MR. Do not treat as causal compound validation. "
+            "N-of-1 results remain exploratory for this instrument."
+        )
     else:
         return (
             "OBSERVATIONAL tier: Limited human causal evidence. "

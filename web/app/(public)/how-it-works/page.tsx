@@ -217,8 +217,8 @@ export default function HowItWorksPage() {
             {[
               { title: "No methylation array analysis", detail: "Epigenetic clocks accept pre-computed values only. Requires external service (e.g. TruDiagnostic)." },
               { title: "No telomere assay", detail: "Telomere attrition is not in the shippable scorer. LTL accepted as supplementary but not scored numerically." },
-              { title: "No body composition", detail: "DEXA / body composition endpoint has no scoring logic in current release." },
-              { title: "No clinical pipeline without install", detail: "Clinical pipeline returns HTTP 503 if langgraph≥0.2.0 is not installed." },
+              { title: "DEXA inputs are optional", detail: "Body-composition scoring runs when DEXA fields are supplied; missing inputs yield no DEXA block (not a silent invent)." },
+              { title: "No clinical pipeline without install", detail: "Clinical pipeline returns HTTP 503 if the pipeline package is not installed." },
               { title: "No persistent run registry", detail: "Pipeline status uses in-memory TTL registry (1 hour). Not persistent across restarts." },
               { title: "Research Use Only", detail: "Not a medical device. PhenoAge labels are UX thresholds, not clinical classifications." },
             ].map((item) => (
