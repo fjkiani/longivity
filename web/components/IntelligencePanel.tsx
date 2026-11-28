@@ -6,6 +6,7 @@ import {
   ScoredAction,
   intelligenceApi,
 } from "@/lib/api";
+import ClinicMessage from "@/components/ClinicMessage";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -128,18 +129,16 @@ export default function IntelligencePanel({ patientId, initial }: Props) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-40 text-gray-400 text-sm">
-        Computing patient intelligence…
-      </div>
+      <ClinicMessage
+        loading
+        title="Computing patient intelligence…"
+        body="Scoring next actions from panels, gaps, and timeline."
+      />
     );
   }
 
   if (error) {
-    return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-        {error}
-      </div>
-    );
+    return <ClinicMessage error={error} title="Intelligence unavailable" />;
   }
 
   if (!intel) return null;

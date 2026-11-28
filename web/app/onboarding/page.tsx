@@ -44,7 +44,7 @@ function OnboardingWizard() {
   // Guard: must be authenticated
   useEffect(() => {
     if (!isAuthenticated()) {
-      router.replace("/login");
+      router.replace("/demo-login");
     }
   }, [router]);
 

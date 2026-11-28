@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import Link from "next/link";
 import { getApiBase } from "@/lib/api";
 import type { Scenario } from "./ScenarioCard";
 import PipelineOutput from "./PipelineOutput";
 import SCENARIO_OUTPUTS from "./scenario_outputs.json";
+import { isUnauthorizedMessage, DEMO_LOGIN_CTA_COPY } from "@/components/ClinicMessage";
 
 interface DemoRunnerProps {
   scenarios: Scenario[];
@@ -189,7 +191,14 @@ export default function DemoRunner({ scenarios }: DemoRunnerProps) {
           {/* Error banner */}
           {error && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
-              {error}
+              <p>{error}</p>
+              {isUnauthorizedMessage(error) && (
+                <p className="mt-2">
+                  <Link href="/demo-login" className="font-semibold underline hover:text-amber-900">
+                    {DEMO_LOGIN_CTA_COPY} →
+                  </Link>
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -9,9 +9,10 @@ import BiomarkerTable from "@/components/BiomarkerTable";
 import BiomarkerTrendChart from "@/components/BiomarkerTrendChart";
 import PhenoAgeGauge from "@/components/PhenoAgeGauge";
 import CompoundRecsTable from "@/components/CompoundRecsTable";
-import { formatDate, formatAge, tierColor } from "@/lib/utils";
+import { formatDate, tierColor } from "@/lib/utils";
 import IntelligencePanel from "@/components/IntelligencePanel";
 import PatientTimeline from "@/components/PatientTimeline";
+import ClinicMessage, { isUnauthorizedMessage } from "@/components/ClinicMessage";
 
 type Tab = "overview" | "biomarkers" | "assessment" | "trends" | "nof1";
 
@@ -32,7 +33,8 @@ export default function PatientPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!isAuthenticated()) { router.replace("/login"); return; }
+    if (!isAuthenticated()) { router.replace("/demo-login"); return; }
+    setError("");
     Promise.all([
       patientsApi.get(id),
       panelsApi.list(id),
@@ -48,6 +50,7 @@ export default function PatientPage() {
   async function loadAssessment() {
     if (assessment) return assessment;
     setAssessLoading(true);
+    setError("");
     try {
       const a = await assessmentApi.getAssessment(id);
       setAssessment(a);
@@ -62,6 +65,7 @@ export default function PatientPage() {
 
   async function loadLongitudinal() {
     if (longitudinal) return;
+    setError("");
     try {
       const l = await assessmentApi.getLongitudinal(id);
       setLongitudinal(l);
@@ -74,6 +78,7 @@ export default function PatientPage() {
     const cid = compoundId || nof1Compound || "berberine";
     setNof1Compound(cid);
     setNof1Loading(true);
+    setError("");
     try {
       const protocol = await assessmentApi.getNof1(id, cid);
       setNof1(protocol);
@@ -126,19 +131,31 @@ export default function PatientPage() {
     return (
       <div className="flex h-screen clinic-shell">
         <Sidebar />
-        <main className="flex-1 flex items-center justify-center">
-          <div className="text-sm text-[var(--ink-muted)]">Loading patient...</div>
+        <main className="flex-1 flex items-center justify-center px-6">
+          <ClinicMessage loading title="Loading patient…" body="Fetching chart, panels, and clinic context." className="max-w-md w-full" />
         </main>
       </div>
     );
   }
 
   if (!patient) {
+    const unauthorized = isUnauthorizedMessage(error);
     return (
       <div className="flex h-screen clinic-shell">
         <Sidebar />
-        <main className="flex-1 flex items-center justify-center">
-          <div className="text-sm text-red-600">{error || "Patient not found"}</div>
+        <main className="flex-1 flex items-center justify-center px-6">
+          <ClinicMessage
+            className="max-w-md w-full"
+            title={unauthorized ? "Session required" : "Patient not found"}
+            body={
+              unauthorized
+                ? undefined
+                : error || "This chart is missing or unavailable. Return to the patient list and try again."
+            }
+            error={error || "Patient not found"}
+            actionHref={unauthorized ? undefined : "/patients"}
+            actionLabel={unauthorized ? undefined : "Back to patients"}
+          />
         </main>
       </div>
     );
@@ -249,9 +266,23 @@ export default function PatientPage() {
             </Link>
           </div>
 
+          {error && patient && (
+            <div className="mb-4">
+              <ClinicMessage error={error} />
+            </div>
+          )}
+
           {/* Tab content */}
           {tab === "overview" && (
             <div className="space-y-8">
+              {panels.length === 0 && (
+                <ClinicMessage
+                  title="No lab panels yet"
+                  body="Upload a lab PDF to unlock biomarkers, PhenoAge assessment, trends, and N-of-1 protocols for this patient."
+                  actionHref={`/patients/${id}/upload`}
+                  actionLabel="Upload labs"
+                />
+              )}
               <IntelligencePanel patientId={patient.id} />
               <div>
                 <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-4">
@@ -263,11 +294,16 @@ export default function PatientPage() {
           )}
 
           {tab === "biomarkers" && (
-            <div className="clinic-panel">
+            <div>
               {panels.length === 0 ? (
-                <div className="p-8 text-center text-sm text-[var(--ink-muted)]">No panels yet.</div>
+                <ClinicMessage
+                  title="No panels yet"
+                  body="There are no biomarker panels on this chart. Upload a lab report to populate this view."
+                  actionHref={`/patients/${id}/upload`}
+                  actionLabel="Upload labs"
+                />
               ) : (
-                <>
+                <div className="clinic-panel">
                   {/* Panel selector */}
                   <div className="px-4 py-3 border-b border-[var(--border)] flex gap-2 overflow-x-auto">
                     {panels.map((panel, i) => (
@@ -280,7 +316,7 @@ export default function PatientPage() {
                     ))}
                   </div>
                   <BiomarkerTable values={latestPanel?.values || []} />
-                </>
+                </div>
               )}
             </div>
           )}
@@ -288,15 +324,19 @@ export default function PatientPage() {
           {tab === "assessment" && (
             <div className="space-y-4">
               {!latestPanel ? (
-                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
-                  Upload a lab panel first.
-                </div>
+                <ClinicMessage
+                  title="Assessment needs a lab panel"
+                  body="PhenoAge, hallmarks, and compound ranking require at least one uploaded panel."
+                  actionHref={`/patients/${id}/upload`}
+                  actionLabel="Upload labs"
+                />
               ) : assessLoading ? (
-                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
-                  Running assessment...
-                </div>
+                <ClinicMessage loading title="Running assessment…" body="Computing PhenoAge, hallmarks, and compound recommendations." />
               ) : !assessment ? (
                 <div className="clinic-panel p-8 text-center">
+                  <p className="text-sm text-[var(--ink-muted)] mb-4">
+                    No assessment on file yet. Run one against the latest panel.
+                  </p>
                   <button
                     onClick={loadAssessment}
                     className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-5 py-2 rounded-lg"
@@ -388,10 +428,20 @@ export default function PatientPage() {
 
           {tab === "trends" && (
             <div className="space-y-4">
-              {panels.length < 2 ? (
-                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
-                  At least 2 panels needed for trend analysis. Upload more lab reports.
-                </div>
+              {panels.length === 0 ? (
+                <ClinicMessage
+                  title="No panels for trends"
+                  body="Upload at least two lab draws to compare biomarkers over time."
+                  actionHref={`/patients/${id}/upload`}
+                  actionLabel="Upload labs"
+                />
+              ) : panels.length < 2 ? (
+                <ClinicMessage
+                  title="Need a second panel"
+                  body={`Only ${panels.length} panel on file. Upload another draw to unlock longitudinal trends.`}
+                  actionHref={`/patients/${id}/upload`}
+                  actionLabel="Upload another panel"
+                />
               ) : (
                 <>
                   {/* PhenoAge trajectory */}
@@ -467,10 +517,15 @@ export default function PatientPage() {
                 </div>
               </div>
 
-              {nof1Loading ? (
-                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
-                  Generating N-of-1 protocol…
-                </div>
+              {panels.length === 0 ? (
+                <ClinicMessage
+                  title="N-of-1 needs lab context"
+                  body="Upload a panel and run assessment before generating an N-of-1 trial protocol."
+                  actionHref={`/patients/${id}/upload`}
+                  actionLabel="Upload labs"
+                />
+              ) : nof1Loading ? (
+                <ClinicMessage loading title="Generating N-of-1 protocol…" body="Building ABAB crossover design and monitoring schedule." />
               ) : nof1 ? (
                 (() => {
                   const phases = nof1?.design?.phases || nof1?.phases;
@@ -565,9 +620,10 @@ export default function PatientPage() {
                   );
                 })()
               ) : (
-                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
-                  Select a compound and generate an N-of-1 protocol.
-                </div>
+                <ClinicMessage
+                  title="No N-of-1 protocol yet"
+                  body="Select a compound above, then generate a 20-week ABAB crossover protocol."
+                />
               )}
             </div>
           )}

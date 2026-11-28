@@ -7,6 +7,7 @@ import { isAuthenticated, getUser } from "@/lib/auth";
 import Sidebar from "@/components/Sidebar";
 import DemoBanner from "@/components/DemoBanner";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
+import ClinicMessage from "@/components/ClinicMessage";
 import { formatDate, formatAge } from "@/lib/utils";
 
 // Human-readable state labels — no internal jargon shown to demo viewers
@@ -55,7 +56,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!isAuthenticated()) {
-      router.replace("/login");
+      router.replace("/demo-login");
       return;
     }
     patientsApi
@@ -166,14 +167,22 @@ export default function DashboardPage() {
               </div>
 
               {loading ? (
-                <div className="py-12 text-center text-sm text-[var(--ink-muted)]">Loading patients...</div>
+                <ClinicMessage loading title="Loading patients…" body="Fetching clinic roster." className="border-0 shadow-none rounded-none" />
               ) : error ? (
-                <div className="py-12 text-center text-sm text-red-600">{error}</div>
+                <ClinicMessage error={error} className="border-0 shadow-none rounded-none" />
               ) : filtered.length === 0 ? (
                 <div className="py-12 text-center">
                   <p className="text-sm text-[var(--ink-muted)] mb-3">
                     {search ? "No patients match your search." : "No patients yet."}
                   </p>
+                  {!search && isDemo && (
+                    <Link
+                      href="/demo-login"
+                      className="text-sm text-[var(--accent)] font-semibold hover:underline"
+                    >
+                      Sign in via demo login →
+                    </Link>
+                  )}
                   {!search && !isDemo && (
                     <Link
                       href="/patients/new"

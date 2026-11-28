@@ -6,6 +6,7 @@ import { patientsApi, Patient, intelligenceApi, IntelligenceResponse } from "@/l
 import { isAuthenticated, getUser } from "@/lib/auth";
 import Sidebar from "@/components/Sidebar";
 import DemoBanner from "@/components/DemoBanner";
+import ClinicMessage from "@/components/ClinicMessage";
 import { formatDate, formatAge } from "@/lib/utils";
 
 const STATE_LABELS: Record<string, { label: string; color: string }> = {
@@ -54,7 +55,7 @@ export default function PatientsPage() {
 
   useEffect(() => {
     if (!isAuthenticated()) {
-      router.replace("/login");
+      router.replace("/demo-login");
       return;
     }
     patientsApi
@@ -124,27 +125,23 @@ export default function PatientsPage() {
               </div>
 
               {loading ? (
-                <div className="py-14 text-center text-sm text-[var(--ink-muted)]">Loading patients…</div>
+                <ClinicMessage loading title="Loading patients…" body="Fetching clinic roster." className="border-0 shadow-none rounded-none" />
               ) : error ? (
-                <div className="py-14 text-center px-6">
-                  <p className="text-sm text-[var(--danger)] mb-3">{error}</p>
-                  {(error.toLowerCase().includes("session") || error.toLowerCase().includes("401") || error.toLowerCase().includes("recycl")) && (
-                    <Link href="/demo-login" className="text-sm font-semibold text-[var(--accent)] hover:underline">
-                      Re-enter demo →
-                    </Link>
-                  )}
-                </div>
+                <ClinicMessage error={error} className="border-0 shadow-none rounded-none" />
               ) : filtered.length === 0 ? (
-                <div className="py-14 text-center">
-                  <p className="text-sm text-[var(--ink-muted)] mb-3">
-                    {search ? "No patients match your search." : "No patients yet."}
-                  </p>
-                  {!search && !isDemo && (
-                    <Link href="/patients/new" className="text-sm text-[var(--accent)] font-semibold hover:underline">
-                      Add your first patient →
-                    </Link>
-                  )}
-                </div>
+                <ClinicMessage
+                  className="border-0 shadow-none rounded-none"
+                  title={search ? "No matches" : "No patients yet"}
+                  body={
+                    search
+                      ? "No patients match your search."
+                      : isDemo
+                        ? "Demo clinic has no seeded patients yet. Re-enter via demo login after the backend seed runs."
+                        : "Add a patient to start the clinical worklist."
+                  }
+                  actionHref={search ? undefined : isDemo ? "/demo-login" : "/patients/new"}
+                  actionLabel={search ? undefined : isDemo ? "Open demo login" : "Add your first patient"}
+                />
               ) : (
                 <table className="w-full text-sm">
                   <thead>
