@@ -9,15 +9,20 @@ import {
   agentAssessApi,
   nutritionApi,
   evidenceApi,
+  precisionApi,
   Patient,
   Panel,
   Assessment,
   HallmarkNarrative,
+  LongitudinalDeltaResponse,
 } from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
 import Sidebar from "@/components/Sidebar";
 import BiomarkerTable from "@/components/BiomarkerTable";
 import BiomarkerTrendChart from "@/components/BiomarkerTrendChart";
+import BiomarkerDeltaMatrix, { HIGHER_IS_BETTER_KEYS } from "@/components/BiomarkerDeltaMatrix";
+import PatientEditDrawer from "@/components/PatientEditDrawer";
+import MedCompoundSafety from "@/components/MedCompoundSafety";
 import PhenoAgeGauge from "@/components/PhenoAgeGauge";
 import CompoundRecsTable from "@/components/CompoundRecsTable";
 import PrecisionSuitePanel from "@/components/PrecisionSuitePanel";
@@ -94,6 +99,12 @@ export default function PatientPage() {
   const [hallmarkOpen, setHallmarkOpen] = useState<string | null>(null);
   const [hallmarkLoading, setHallmarkLoading] = useState<string | null>(null);
 
+  // Edit profile + longitudinal delta matrix
+  const [editOpen, setEditOpen] = useState(false);
+  const [deltaResult, setDeltaResult] = useState<LongitudinalDeltaResponse | null>(null);
+  const [deltaLoading, setDeltaLoading] = useState(false);
+  const [deltaError, setDeltaError] = useState("");
+
   useEffect(() => {
     if (!isAuthenticated()) { router.replace("/demo-login"); return; }
     setError("");
@@ -123,6 +134,43 @@ export default function PatientPage() {
       return null;
     } finally {
       setAssessLoading(false);
+    }
+  }
+
+  function panelToDeltaPayload(panel: Panel) {
+    const biomarkers: Record<string, number> = {};
+    for (const v of panel.values || []) {
+      if (Number.isFinite(v.value)) biomarkers[v.marker_key] = v.value;
+    }
+    return {
+      biomarkers,
+      timestamp: panel.drawn_at,
+      date: panel.drawn_at,
+    };
+  }
+
+  async function loadLongitudinalDelta(pnls: Panel[] = panels) {
+    if (pnls.length < 2) {
+      setDeltaResult(null);
+      return;
+    }
+    // panels sorted drawn_at desc → [0]=latest, [1]=prior
+    const latest = pnls[0];
+    const prior = pnls[1];
+    setDeltaLoading(true);
+    setDeltaError("");
+    try {
+      const result = await precisionApi.longitudinalDelta({
+        current: panelToDeltaPayload(latest),
+        prior: panelToDeltaPayload(prior),
+        higher_is_better: [...HIGHER_IS_BETTER_KEYS],
+      });
+      setDeltaResult(result);
+    } catch (e: any) {
+      setDeltaError(e?.message || "Longitudinal delta failed");
+      setDeltaResult(null);
+    } finally {
+      setDeltaLoading(false);
     }
   }
 
@@ -224,7 +272,10 @@ export default function PatientPage() {
   function handleTabChange(t: Tab) {
     setTab(t);
     if (t === "assessment") loadAssessment();
-    if (t === "trends") loadLongitudinal();
+    if (t === "trends") {
+      loadLongitudinal();
+      if (panels.length >= 2) loadLongitudinalDelta(panels);
+    }
     if (t === "nof1") {
       loadAssessment().then(() => loadNof1());
     }
@@ -347,6 +398,13 @@ export default function PatientPage() {
                 </div>
               </div>
               <div className="flex gap-2 flex-wrap justify-end">
+                <button
+                  type="button"
+                  onClick={() => setEditOpen(true)}
+                  className="border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink)] hover:text-[var(--accent)] text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
+                >
+                  Edit Profile
+                </button>
                 <Link
                   href={`/patients/${id}/report`}
                   className="border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink)] hover:text-[var(--accent)] text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
@@ -622,6 +680,15 @@ export default function PatientPage() {
                   </div>
                 </>
               )}
+
+              {latestPanel && (
+                <MedCompoundSafety
+                  patientId={id}
+                  age={patient.age}
+                  sex={patient.sex}
+                  panel={latestPanel}
+                />
+              )}
             </div>
           )}
 
@@ -652,6 +719,18 @@ export default function PatientPage() {
                 />
               ) : (
                 <>
+                  <BiomarkerDeltaMatrix
+                    delta={deltaResult}
+                    loading={deltaLoading}
+                    error={deltaError}
+                    markerDisplay={Object.fromEntries(
+                      (latestPanel?.values || []).map((v) => [
+                        v.marker_key,
+                        v.marker_display || v.marker_key,
+                      ])
+                    )}
+                  />
+
                   {longitudinal?.phenoage_trajectory && (
                     <div className="clinic-panel p-4">
                       <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">PhenoAge Trajectory</h3>
@@ -1249,6 +1328,13 @@ export default function PatientPage() {
           )}
         </div>
       </main>
+
+      <PatientEditDrawer
+        open={editOpen}
+        patient={patient}
+        onClose={() => setEditOpen(false)}
+        onSaved={(p) => setPatient(p)}
+      />
     </div>
   );
 }
