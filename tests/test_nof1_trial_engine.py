@@ -106,6 +106,13 @@ class TestPhaseStructure:
 
     def test_total_duration_is_20_weeks_without_crossover(self):
         assert self.protocol["design"]["total_duration_weeks"] == 20
+        # Top-level aliases for UI clients
+        assert self.protocol["total_duration_weeks"] == 20
+
+    def test_top_level_phases_alias_matches_design(self):
+        assert "phases" in self.protocol
+        assert len(self.protocol["phases"]) >= 4
+        assert self.protocol["phases"] == self.protocol["design"]["phases"]
 
     def test_primary_endpoint_is_phenoage(self):
         assert self.protocol["design"]["primary_endpoint"] == "phenoage_estimate"

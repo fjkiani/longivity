@@ -92,6 +92,40 @@ async def _load_timeline(patient_id: str, db: AsyncSession) -> list[dict]:
     ]
 
 
+def synthesize_panel_events_from_panels(
+    timeline: list[dict],
+    panels: list[dict],
+) -> list[dict]:
+    """
+    Defense-in-depth: if BiomarkerPanel rows exist but no PANEL_EVENT_TYPES
+    events were written (legacy demo seed), synthesize panel_uploaded events
+    so state / timeline / CTAs treat the patient as having panels.
+    """
+    has_panel_events = any(
+        e.get("event_type") in PANEL_EVENT_TYPES for e in timeline
+    )
+    if has_panel_events or not panels:
+        return timeline
+
+    synthesized: list[dict] = []
+    for panel in panels:
+        drawn_at = panel.get("drawn_at")
+        values = panel.get("values") or []
+        synthesized.append({
+            "event_type": "panel_uploaded",
+            "event_at": drawn_at,
+            "payload": {
+                "panel_id": panel.get("id"),
+                "drawn_at": drawn_at,
+                "source": panel.get("source") or "manual",
+                "marker_count": len(values),
+                "synthesized": True,
+            },
+            "source": "system",
+        })
+    return list(timeline) + synthesized
+
+
 def _is_cache_valid(patient: Patient, timeline: list[dict]) -> bool:
     """
     Cache is valid if:
@@ -336,17 +370,27 @@ async def compute_patient_intelligence(
     Returns:
         IntelligenceResponse dict.
     """
-    # 1. Load timeline
+    # 1. Load timeline + panels before cache so orphan panels cannot sticky-NEW
     timeline = await _load_timeline(patient.id, db)
+    panels = await _load_patient_panels_as_dicts(patient.id, db)
+    has_real_panel_events = any(
+        e.get("event_type") in PANEL_EVENT_TYPES for e in timeline
+    )
+    # Stale NEW caches with BiomarkerPanel rows but no panel events must recompute
+    orphan_panels = bool(panels) and not has_real_panel_events
 
-    # 2. Check cache
-    if not force_refresh and _is_cache_valid(patient, timeline):
+    # 2. Check cache (skipped for orphan panel timelines — synth must run)
+    if (
+        not force_refresh
+        and not orphan_panels
+        and _is_cache_valid(patient, timeline)
+    ):
         cached = dict(patient.intelligence_cache)
         cached["cache_hit"] = True
         return cached
 
-    # 3. Load panels
-    panels = await _load_patient_panels_as_dicts(patient.id, db)
+    # 3. Defense-in-depth: panels without panel events must still leave NEW
+    timeline = synthesize_panel_events_from_panels(timeline, panels)
 
     # 4. Run engines (gap + escalation are fast; phenoage is pure Python)
     gap_result = _run_gaps(patient, panels)

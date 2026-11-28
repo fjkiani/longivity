@@ -9,7 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from longivity.core.security import hash_password
-from longivity.db.models import BiomarkerPanel, Clinic, ClinicUser, PanelValue, Patient
+from longivity.db.models import BiomarkerPanel, Clinic, ClinicUser, PanelValue, Patient, PatientEvent
+from longivity.services.patient_event_service import record_event
 
 logger = logging.getLogger(__name__)
 
@@ -330,12 +331,46 @@ DEMO_PATIENTS = [
 # ── Async seed logic ──────────────────────────────────────────────────────────
 
 
+async def _record_panel_uploaded_event(
+    db: AsyncSession,
+    *,
+    patient_id: str,
+    clinic_id: str,
+    panel: BiomarkerPanel,
+    panel_data: dict,
+) -> PatientEvent:
+    """Write a panel_uploaded PatientEvent aligned to the panel draw time."""
+    drawn_at = panel.drawn_at
+    drawn_at_str = (
+        drawn_at.isoformat()
+        if drawn_at is not None
+        else panel_data.get("drawn_at")
+    )
+    event = await record_event(
+        db,
+        patient_id,
+        clinic_id,
+        event_type="panel_uploaded",
+        payload={
+            "panel_id": panel.id,
+            "drawn_at": drawn_at_str,
+            "source": panel_data.get("source", panel.source or "manual"),
+            "lab_name": panel_data.get("lab_name") or panel.lab_name,
+            "marker_count": len(panel_data.get("values") or []),
+        },
+        source="system",
+    )
+    if drawn_at is not None:
+        event.event_at = drawn_at
+    return event
+
+
 async def seed_demo_data(
     *,
     reset: bool = False,
     dry_run: bool = False,
     db: Optional[AsyncSession] = None,
-    compute_intelligence: bool = False,
+    compute_intelligence: bool = True,
 ) -> dict:
     """
     Idempotently seed demo clinic + user + DEMO_PATIENTS.
@@ -453,16 +488,38 @@ async def seed_demo_data(
                             flag=v.get("flag"),
                         )
                     )
+                await db.flush()
+                await _record_panel_uploaded_event(
+                    db,
+                    patient_id=patient.id,
+                    clinic_id=clinic.id,
+                    panel=panel,
+                    panel_data=panel_data,
+                )
             created += 1
 
-            if compute_intelligence:
+        # After all patients/panels seeded, refresh intelligence for every demo patient
+        if not dry_run and compute_intelligence and clinic is not None:
+            await db.flush()
+            result = await db.execute(
+                select(Patient).where(
+                    Patient.clinic_id == clinic.id,
+                    Patient.mrn.like(f"{DEMO_MRN_PREFIX}%"),
+                )
+            )
+            seeded_patients = result.scalars().all()
+            from longivity.services.patient_intelligence_service import (
+                compute_patient_intelligence,
+            )
+            for patient in seeded_patients:
                 try:
-                    from longivity.services.patient_intelligence_service import (
-                        compute_patient_intelligence,
-                    )
                     await compute_patient_intelligence(patient, db, force_refresh=True)
                 except Exception as e:
-                    logger.warning("Intelligence computation failed for %s: %s", pdata["mrn"], e)
+                    logger.warning(
+                        "Intelligence computation failed for %s: %s",
+                        patient.mrn,
+                        e,
+                    )
 
         if not dry_run:
             await db.commit()
@@ -525,6 +582,6 @@ async def maybe_auto_seed_demo() -> Optional[dict]:
                     await db.commit()
                     return None
             logger.info("AUTO_SEED_DEMO: demo patients missing — seeding")
-            return await seed_demo_data(reset=False, db=db, compute_intelligence=False)
+            return await seed_demo_data(reset=False, db=db, compute_intelligence=True)
         logger.info("AUTO_SEED_DEMO: Clinic table empty — seeding demo clinic")
-        return await seed_demo_data(reset=False, db=db, compute_intelligence=False)
+        return await seed_demo_data(reset=False, db=db, compute_intelligence=True)

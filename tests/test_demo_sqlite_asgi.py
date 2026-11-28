@@ -26,7 +26,7 @@ async def client(tmp_path, monkeypatch):
 
     async with dbmod.engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    await seed_demo_data(reset=True, compute_intelligence=False)
+    await seed_demo_data(reset=True, compute_intelligence=True)
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
@@ -59,6 +59,72 @@ async def test_demo_status_login_patients_clinic_intelligence(client):
 
     intel = await client.get("/api/v1/clinic/intelligence", headers=headers)
     assert intel.status_code == 200, intel.text
+    intel_body = intel.json()
+    patients_intel = (
+        intel_body.get("patients")
+        or intel_body.get("items")
+        or intel_body.get("results")
+        or (intel_body if isinstance(intel_body, list) else [])
+    )
+    assert isinstance(patients_intel, list) and len(patients_intel) >= 1
+    # Seed writes panel_uploaded events + intelligence — must not be all-NEW
+    # with order_baseline_panel CTA when real panels exist.
+    not_all_new = any(
+        (p.get("current_state") or "") != "NEW"
+        or int((p.get("timeline_summary") or {}).get("panel_count") or 0) >= 1
+        for p in patients_intel
+    )
+    assert not_all_new, f"expected seeded patients to leave NEW / have panels: {patients_intel[:2]}"
+    for p in patients_intel:
+        panel_count = int((p.get("timeline_summary") or {}).get("panel_count") or 0)
+        next_action = p.get("next_action") or {}
+        if panel_count >= 1:
+            # Live bug: panels present but state stayed NEW with "Upload First Lab Panel".
+            # (order_baseline_panel type is also reused for "Complete Baseline Panel" when
+            # coverage < 80% — that is valid; the NEW / upload-first CTA is not.)
+            assert (p.get("current_state") or "") != "NEW", (
+                f"patient with panels must not stay NEW: {p.get('patient_id')}"
+            )
+            assert next_action.get("label") != "Upload First Lab Panel", (
+                f"patient with panels must not CTA Upload First Lab Panel: {p.get('patient_id')}"
+            )
+            assert not (
+                next_action.get("type") == "order_baseline_panel"
+                and next_action.get("label") == "Upload First Lab Panel"
+            )
+
+
+@pytest.mark.asyncio
+async def test_nof1_berberine_phases_reachable(client):
+    """N-of-1 API must expose phases at top-level or design.phases (len >= 4, 20 weeks)."""
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "demo@longivity.ai", "password": "DemoPass2026!"},
+    )
+    assert login.status_code == 200, login.text
+    token = login.json().get("access_token")
+    assert token
+    headers = {"Authorization": f"Bearer {token}"}
+
+    patients = await client.get("/api/v1/patients", headers=headers)
+    assert patients.status_code == 200, patients.text
+    body = patients.json()
+    items = body if isinstance(body, list) else body.get("patients") or body.get("items") or []
+    assert len(items) >= 1
+    patient_id = str(items[0].get("id") or "")
+
+    nof1 = await client.get(
+        f"/api/v1/patients/{patient_id}/nof1/berberine",
+        headers=headers,
+    )
+    assert nof1.status_code == 200, nof1.text
+    protocol = nof1.json()
+    phases = protocol.get("phases") or (protocol.get("design") or {}).get("phases") or []
+    total_weeks = protocol.get("total_duration_weeks") or (protocol.get("design") or {}).get(
+        "total_duration_weeks"
+    )
+    assert len(phases) >= 4, f"expected >=4 phases, got {len(phases)}: {protocol.keys()}"
+    assert total_weeks == 20, f"expected 20 weeks, got {total_weeks}"
 
 
 @pytest.mark.asyncio

@@ -459,6 +459,22 @@ export default function PatientPage() {
                   Generating N-of-1 protocol…
                 </div>
               ) : nof1 ? (
+                (() => {
+                  const phases = nof1?.design?.phases || nof1?.phases;
+                  const totalWeeks =
+                    nof1?.design?.total_duration_weeks || nof1?.total_duration_weeks;
+                  const designType = nof1?.design?.type;
+                  const evidenceTier = nof1?.evidence_tier || nof1?.evidence_tier_label;
+                  const monitoringDraws =
+                    nof1?.monitoring_schedule?.draws ||
+                    nof1?.monitoring_schedule?.lab_draws ||
+                    nof1?.design?.primary_endpoint_timepoints_weeks;
+                  const phaseList = Array.isArray(phases)
+                    ? phases
+                    : phases
+                      ? Object.entries(phases).map(([k, v]) => ({ name: k, ...(v as any) }))
+                      : [];
+                  return (
                 <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
                   <div className="flex flex-wrap gap-3 text-sm">
                     <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-mono text-xs">
@@ -467,26 +483,56 @@ export default function PatientPage() {
                     <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
                       {(nof1.compound_id || nof1Compound || "").replace(/_/g, " ")}
                     </span>
-                    {nof1.evidence_tier && (
+                    {evidenceTier && (
                       <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium">
-                        {nof1.evidence_tier}
+                        {evidenceTier}
+                      </span>
+                    )}
+                    {designType && (
+                      <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-medium">
+                        {String(designType).replace(/_/g, " ")}
+                      </span>
+                    )}
+                    {totalWeeks != null && (
+                      <span className="px-2.5 py-1 rounded-full bg-gray-50 text-gray-600 text-xs font-medium">
+                        {totalWeeks} weeks
                       </span>
                     )}
                   </div>
-                  {nof1.phases && (
+                  {phaseList.length > 0 && (
                     <div className="grid sm:grid-cols-2 gap-3">
-                      {(Array.isArray(nof1.phases) ? nof1.phases : Object.entries(nof1.phases).map(([k, v]) => ({ name: k, ...(v as any) }))).map((phase: any, i: number) => (
+                      {phaseList.map((phase: any, i: number) => (
                         <div key={i} className="border border-gray-100 rounded-lg p-3">
                           <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
                             {phase.name || phase.phase || `Phase ${i + 1}`}
                           </div>
                           <div className="text-sm text-gray-800">
                             {phase.duration_weeks ? `${phase.duration_weeks} weeks` : null}
-                            {phase.description ? ` — ${phase.description}` : null}
-                            {!phase.duration_weeks && !phase.description ? JSON.stringify(phase).slice(0, 160) : null}
+                            {phase.instructions
+                              ? ` — ${phase.instructions}`
+                              : phase.description
+                                ? ` — ${phase.description}`
+                                : null}
+                            {!phase.duration_weeks && !phase.description && !phase.instructions
+                              ? JSON.stringify(phase).slice(0, 160)
+                              : null}
                           </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+                  {Array.isArray(monitoringDraws) && monitoringDraws.length > 0 && (
+                    <div className="text-sm text-gray-600">
+                      <span className="font-medium text-gray-700">Monitoring draws: </span>
+                      {monitoringDraws
+                        .map((d: any) =>
+                          typeof d === "number"
+                            ? `week ${d}`
+                            : d?.week != null
+                              ? `week ${d.week}`
+                              : d?.label || JSON.stringify(d)
+                        )
+                        .join(", ")}
                     </div>
                   )}
                   {nof1.safety_flags?.length > 0 && (
@@ -503,6 +549,8 @@ export default function PatientPage() {
                     {JSON.stringify(nof1, null, 2)}
                   </pre>
                 </div>
+                  );
+                })()
               ) : (
                 <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-sm text-gray-400">
                   Select a compound and generate an N-of-1 protocol.

@@ -242,6 +242,15 @@ def generate_nof1_protocol(
     # Primary endpoint power note
     power_note = _power_note(evidence_tier, len(delta_table))
 
+    total_duration_weeks = sum(p["duration_weeks"] for p in phases)
+    design = {
+        "type": "single_subject_crossover",
+        "phases": phases,
+        "total_duration_weeks": total_duration_weeks,
+        "primary_endpoint": MONITORING_SCHEDULE["primary_endpoint"],
+        "primary_endpoint_timepoints_weeks": MONITORING_SCHEDULE["primary_endpoint_timepoints_weeks"],
+        "secondary_endpoints": list(expected_effects.keys()),
+    }
     protocol = {
         "trial_id": trial_id,
         "patient_id": patient_id,
@@ -250,6 +259,9 @@ def generate_nof1_protocol(
         "compound_display_name": compound_display_name or compound_id,
         "evidence_tier": evidence_tier,
         "evidence_tier_label": evidence_tier_label(evidence_tier),
+        # Top-level aliases for UI clients that do not dig into design.*
+        "phases": phases,
+        "total_duration_weeks": total_duration_weeks,
         "mr_anchor": {
             "clock": mr_record["clock"],
             "method": mr_record["method"],
@@ -260,14 +272,7 @@ def generate_nof1_protocol(
             "pmid": mr_record.get("pmid"),
             "note": mr_record["note"],
         } if mr_record else None,
-        "design": {
-            "type": "single_subject_crossover",
-            "phases": phases,
-            "total_duration_weeks": sum(p["duration_weeks"] for p in phases),
-            "primary_endpoint": MONITORING_SCHEDULE["primary_endpoint"],
-            "primary_endpoint_timepoints_weeks": MONITORING_SCHEDULE["primary_endpoint_timepoints_weeks"],
-            "secondary_endpoints": list(expected_effects.keys()),
-        },
+        "design": design,
         "baseline_biomarkers": baseline_biomarkers,
         "expected_deltas": delta_table,
         "monitoring_schedule": monitoring,
