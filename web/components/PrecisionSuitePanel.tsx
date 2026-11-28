@@ -284,6 +284,25 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
           }
           if (Object.keys(nums).length) setClockValues((prev) => ({ ...prev, ...nums }));
         }
+        if (cp.body_comp && Object.keys(cp.body_comp).length) {
+          const nums: Record<string, number> = {};
+          for (const [k, v] of Object.entries(cp.body_comp)) {
+            const n = Number(v);
+            if (Number.isFinite(n)) nums[k] = n;
+          }
+          if (Object.keys(nums).length) setBodyComp((prev) => ({ ...prev, ...nums }));
+        }
+        const g = cp.genetics;
+        if (g?.variants && typeof g.variants === "object") {
+          const rows: VariantRow[] = Object.entries(g.variants).map(([rsid, meta]) => ({
+            rsid,
+            genotype: String((meta as { genotype?: string })?.genotype || ""),
+          }));
+          if (rows.some((r) => r.genotype)) setVariants(rows);
+        }
+        if (g?.patient_genotype && typeof g.patient_genotype === "object") {
+          setPatientGenotype(g.patient_genotype as Record<string, Record<string, string>>);
+        }
         const records = Array.isArray(cp.clock_records) ? cp.clock_records : [];
         if (records.length) {
           const sorted = [...records].sort((a, b) =>
@@ -389,12 +408,26 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
   async function runGenomics() {
     setGenoLoading(true);
     setGenoError("");
+    setProfileHint("");
     try {
+      const variantDict = variantsToDict(variants);
+      await patientsApi
+        .putClinicalProfile(patientId, {
+          body_comp: bodyComp,
+          genetics: {
+            variants: variantDict,
+            ...(Object.keys(patientGenotype).length
+              ? { patient_genotype: patientGenotype }
+              : {}),
+          },
+        })
+        .then(() => setProfileHint("Genetics / DEXA saved to clinical profile"))
+        .catch(() => null);
       const payload: Record<string, unknown> = {
         patient_id: patientId,
         age: chronoAge,
         sex: sexCode,
-        variants: variantsToDict(variants),
+        variants: variantDict,
         body_composition: bodyComp,
       };
       if (Object.keys(patientGenotype).length > 0) {

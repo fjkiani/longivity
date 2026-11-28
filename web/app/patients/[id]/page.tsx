@@ -1034,6 +1034,35 @@ function PatientPageInner() {
                     {medsSaving ? "Saving…" : "Save med"}
                   </button>
                 </div>
+                {clinicalProfile?.genetics && (
+                  <div className="pt-3 border-t border-[var(--border)]">
+                    <div className="text-xs text-[var(--ink-muted)] mb-1.5 uppercase tracking-wide">
+                      Genetics (profile)
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {clinicalProfile.genetics.apoe_diplotype && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-medium">
+                          APOE {String(clinicalProfile.genetics.apoe_diplotype)}
+                        </span>
+                      )}
+                      {clinicalProfile.genetics.mthfr_status && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[var(--muted)] text-[var(--ink)] font-medium">
+                          MTHFR {String(clinicalProfile.genetics.mthfr_status).replace(/_/g, " ")}
+                        </span>
+                      )}
+                      {clinicalProfile.genetics.variants && (
+                        <span className="px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]">
+                          {Object.keys(clinicalProfile.genetics.variants).length} variants
+                        </span>
+                      )}
+                      {clinicalProfile.genetics.dna_repair && (
+                        <span className="px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]">
+                          DNA repair genes present
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="clinic-panel p-4 space-y-3">
