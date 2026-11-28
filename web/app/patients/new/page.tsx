@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { patientsApi } from "@/lib/api";
+import { patientsApi, PatientCreate } from "@/lib/api";
 import Sidebar from "@/components/Sidebar";
 
 export default function NewPatientPage() {
@@ -29,9 +29,12 @@ export default function NewPatientPage() {
     setError("");
     setLoading(true);
     try {
-      const payload: Record<string, string> = {};
-      Object.entries(form).forEach(([k, v]) => {
-        if (v) payload[k] = v;
+      const payload: PatientCreate = {
+        first_name: form.first_name,
+        last_name: form.last_name,
+      };
+      (["date_of_birth", "sex", "mrn", "email", "phone", "notes"] as const).forEach((k) => {
+        if (form[k]) payload[k] = form[k];
       });
       const patient = await patientsApi.create(payload);
       router.push(`/patients/${patient.id}`);
