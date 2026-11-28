@@ -425,19 +425,21 @@
         },
         {
           "hallmark": "nutrient_sensing",
-          "weight": 0.45,
-          "mechanism": "NAD+ links to sirtuin/mitochondrial stress responses (inferential at whole-organism level).",
+          "weight": 0.6,
+          "mechanism": "NAD+ precursor; Yoshino 2021 RCT improved muscle insulin sensitivity in postmenopausal women with prediabetes (nutrient-sensing / insulin pathway).",
           "db_pathways": [],
           "pmids": [
+            "33471759",
             "36482258"
           ],
           "pmid_verified": [
+            true,
             true
           ],
           "evidence_strength": "MODERATE",
-          "human_evidence": false,
+          "human_evidence": true,
           "study_types": [
-            "mechanistic inference"
+            "RCT"
           ],
           "include_in_scoring": true
         }

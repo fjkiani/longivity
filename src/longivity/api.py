@@ -134,10 +134,10 @@ class EpigeneticClockRequest(BaseModel):
 
 class AgenticAssessRequest(BaseModel):
     """
-    Full agentic assessment via LangGraph clinical pipeline.
+    Full clinical pipeline longevity assessment.
 
-    Runs: biomarker_agent → (optional) genetic_agent → (optional) cardiovascular_agent
-          → longitudinal_agent → gap_detection_agent → report_assembler_agent
+    Runs: biomarkers → (optional) genetics → (optional) cardiovascular
+          → longitudinal → gap detection → report assembly
 
     Returns a unified patient report with biological age, hallmarks, genetics,
     cardiovascular risk, longitudinal delta, gap detection, and data completeness score.
@@ -213,11 +213,11 @@ async def epigenetic_clock(body: EpigeneticClockRequest) -> Dict[str, Any]:
 @router.post("/agent/assess")
 async def agentic_assess(body: AgenticAssessRequest) -> Dict[str, Any]:
     """
-    Full clinical pipeline longevity assessment via LangGraph.
+    Full clinical pipeline longevity assessment.
 
-    Orchestrates 6 specialized agents in a conditional state machine:
-    biomarker → genetics (if data) → cardiovascular (if data) →
-    longitudinal → gap_detection → report_assembler
+    Orchestrates a 6-step conditional pipeline:
+    biomarkers → genetics (if data) → cardiovascular (if data) →
+    longitudinal → gap detection → report assembly
 
     Returns unified patient report with data completeness score (0–100).
     """
@@ -231,7 +231,7 @@ async def agentic_assess(body: AgenticAssessRequest) -> Dict[str, Any]:
     except ImportError as e:
         raise HTTPException(
             status_code=503,
-            detail=f"LangGraph agent pipeline not available: {e}. Install langgraph>=0.2.0.",
+            detail=f"Clinical pipeline not available: {e}. Install langgraph>=0.2.0.",
         )
 
     run_id = str(uuid.uuid4())

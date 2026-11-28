@@ -1,9 +1,10 @@
 """
 Mendelian Randomization (MR) Evidence Registry for Longevity Compounds.
 
-Provides causal confidence tiers for compound recommendations:
-  MR_VALIDATED  — Mendelian Randomization study with p < 0.05 for an aging clock endpoint
-  RCT           — Randomized controlled trial evidence (human, no MR)
+Canonical evidence tiers (see evidence_tiers.py):
+  MR_VALIDATED  — Direct MR of the compound/exposure on an aging clock (p < 0.05)
+  MR_PROXY      — MR of a pathway *proxy* exposure — never laundered as MR_VALIDATED
+  RCT           — Randomized controlled trial evidence (human, no direct MR)
   OBSERVATIONAL — Observational / mechanistic / preclinical only
 
 MR anchor studies:
@@ -21,9 +22,12 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
+from .evidence_tiers import evidence_tier_label as _tier_label
+
 # ---------------------------------------------------------------------------
 # MR evidence records
 # Each entry: compound_id → list of MR study records
+# is_proxy=True means the instrumented exposure is NOT the compound itself.
 # ---------------------------------------------------------------------------
 
 MR_EVIDENCE: Dict[str, List[Dict]] = {
@@ -40,6 +44,7 @@ MR_EVIDENCE: Dict[str, List[Dict]] = {
             "doi": "10.1186/s40246-025-00756-3",
             "citation": "Fabian 2025, Human Genomics",
             "note": "Oily fish intake causally decreases PhenoAge acceleration (IVW p=0.0086).",
+            "is_proxy": False,
         },
         {
             "exposure": "fish_oil_supplementation",
@@ -53,6 +58,7 @@ MR_EVIDENCE: Dict[str, List[Dict]] = {
             "doi": "10.1186/s40246-025-00756-3",
             "citation": "Fabian 2025, Human Genomics",
             "note": "Fish oil supplementation causally decreases GrimAge (IVW p=0.037).",
+            "is_proxy": False,
         },
     ],
     "vitamin_d3": [
@@ -68,6 +74,7 @@ MR_EVIDENCE: Dict[str, List[Dict]] = {
             "doi": None,
             "citation": "Hagenbeek 2022, Twin Research and Human Genetics",
             "note": "Genetically predicted 25-OHD associated with lower GrimAge in MR analysis.",
+            "is_proxy": False,
         },
     ],
     "folate": [
@@ -83,8 +90,11 @@ MR_EVIDENCE: Dict[str, List[Dict]] = {
             "doi": "10.1186/s40246-025-00756-3",
             "citation": "Fabian 2025, Human Genomics",
             "note": "Folate intake MR signal for PhenoAge deceleration (homocysteine pathway).",
+            "is_proxy": False,
         },
     ],
+    # Metformin: glucose-MR is a PATHWAY PROXY — not direct metformin MR.
+    # Kept for honesty / citation; never yields MR_VALIDATED for the compound.
     "metformin": [
         {
             "exposure": "fasting_glucose_genetically_predicted",
@@ -97,7 +107,13 @@ MR_EVIDENCE: Dict[str, List[Dict]] = {
             "pmid": "34385711",
             "doi": None,
             "citation": "Dugué 2021, Aging Cell — glucose MR proxy for metformin pathway",
-            "note": "Genetically predicted lower fasting glucose causally reduces PhenoAge; metformin acts on this pathway.",
+            "note": (
+                "PROXY EXPOSURE: genetically predicted fasting glucose → PhenoAge; "
+                "metformin acts on this pathway but this is not direct metformin MR."
+            ),
+            "is_proxy": True,
+            "proxy_exposure": "fasting_glucose_genetically_predicted",
+            "proxy_for_compound": "metformin",
         },
     ],
 }
@@ -105,10 +121,10 @@ MR_EVIDENCE: Dict[str, List[Dict]] = {
 # Compounds with strong RCT evidence (human trials, not just mechanistic)
 RCT_COMPOUNDS = {
     "berberine",       # meta-analysis of RCTs (PMID 34956436)
-    "nmn",             # RCT (PMID 34906454)
+    "nmn",             # RCT (PMID 33471759 Yoshino 2021; PMID 36482258)
     "nr",              # clinical trial
     "nac",             # pilot RCT
-    "omega_3",         # RCT (also MR_VALIDATED — MR takes precedence)
+    "omega_3",         # RCT (also MR_VALIDATED — MR takes precedence when direct)
     "quercetin",       # phase I / clinical trial
     "urolithin_a",     # RCT (PMID 35817964)
     "zinc",            # RCT
@@ -123,19 +139,35 @@ RCT_COMPOUNDS = {
     "probiotics_lactobacillus",  # meta-analysis of RCTs
     "vitamin_e_tocotrienols",    # RCT
     "akkermansia_muciniphila",   # clinical trial / RCT
+    "metformin",       # T2DM RCTs + TAME design — NOT MR_VALIDATED (glucose proxy only)
 }
+
+
+def _records_are_proxy_only(compound_id: str) -> bool:
+    records = MR_EVIDENCE.get(compound_id) or []
+    if not records:
+        return False
+    return all(bool(r.get("is_proxy")) for r in records)
 
 
 def get_evidence_tier(compound_id: str) -> str:
     """
-    Return the highest evidence tier for a compound.
+    Return the highest honest evidence tier for a compound.
 
-    Returns one of: 'MR_VALIDATED', 'RCT', 'OBSERVATIONAL'
+    Precedence:
+      1. Direct (non-proxy) MR → MR_VALIDATED
+      2. RCT registry → RCT
+      3. Proxy-only MR → MR_PROXY
+      4. else → OBSERVATIONAL
     """
-    if compound_id in MR_EVIDENCE:
+    records = MR_EVIDENCE.get(compound_id) or []
+    has_direct_mr = any(not r.get("is_proxy") for r in records)
+    if has_direct_mr:
         return "MR_VALIDATED"
     if compound_id in RCT_COMPOUNDS:
         return "RCT"
+    if records and _records_are_proxy_only(compound_id):
+        return "MR_PROXY"
     return "OBSERVATIONAL"
 
 
@@ -154,11 +186,7 @@ def get_best_mr_record(compound_id: str) -> Optional[Dict]:
 
 def evidence_tier_label(tier: str) -> str:
     """Human-readable label for evidence tier."""
-    return {
-        "MR_VALIDATED": "Mendelian Randomization — causal evidence for aging clock endpoint",
-        "RCT": "Randomized Controlled Trial — human interventional evidence",
-        "OBSERVATIONAL": "Observational / mechanistic / preclinical evidence",
-    }.get(tier, tier)
+    return _tier_label(tier)
 
 
 def annotate_compound_recommendation(rec: Dict) -> Dict:
@@ -174,6 +202,7 @@ def annotate_compound_recommendation(rec: Dict) -> Dict:
 
     mr = get_best_mr_record(cid)
     if mr:
+        is_proxy = bool(mr.get("is_proxy"))
         rec["mr_anchor"] = {
             "clock": mr.get("clock"),
             "method": mr.get("method"),
@@ -183,6 +212,9 @@ def annotate_compound_recommendation(rec: Dict) -> Dict:
             "doi": mr.get("doi"),
             "pmid": mr.get("pmid"),
             "note": mr.get("note"),
+            "exposure": mr.get("exposure"),
+            "is_proxy": is_proxy,
+            "proxy_exposure": mr.get("proxy_exposure") or (mr.get("exposure") if is_proxy else None),
         }
     else:
         rec["mr_anchor"] = None

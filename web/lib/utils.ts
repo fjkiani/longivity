@@ -53,16 +53,49 @@ export function tierColor(tier: string): string {
 }
 
 export function evidenceTierColor(tier: string): string {
-  switch (tier?.toUpperCase()) {
+  const t = (tier || "").toUpperCase().replace(/\s+/g, "_");
+  switch (t) {
     case "MR_VALIDATED":
       return "text-teal-800 bg-teal-50 border-teal-200";
+    case "MR_PROXY":
+      return "text-amber-800 bg-amber-50 border-amber-200";
     case "RCT":
+    case "TIER_1_STRONG":
+    case "TIER_2_MODERATE":
+    case "STRONG":
+    case "MODERATE":
       return "text-blue-700 bg-blue-50 border-blue-200";
     case "OBSERVATIONAL":
+    case "TIER_3_PRELIMINARY":
+    case "WEAK":
+    case "PRELIMINARY":
       return "text-gray-600 bg-gray-50 border-gray-200";
+    case "INSUFFICIENT":
+    case "NON_SYNTHESIZED":
+      return "text-gray-500 bg-gray-50 border-gray-200";
     default:
       return "text-gray-500 bg-gray-50 border-gray-200";
   }
+}
+
+/** Canonical short labels — Wave 17 unified scale */
+export function evidenceTierLabel(tier: string): string {
+  const t = (tier || "").toUpperCase().replace(/\s+/g, "_");
+  const labels: Record<string, string> = {
+    MR_VALIDATED: "MR Validated",
+    MR_PROXY: "MR Proxy",
+    RCT: "RCT",
+    OBSERVATIONAL: "Observational",
+    INSUFFICIENT: "Insufficient",
+    NON_SYNTHESIZED: "Digest",
+    TIER_1_STRONG: "RCT",
+    TIER_2_MODERATE: "RCT",
+    TIER_3_PRELIMINARY: "Observational",
+    STRONG: "RCT",
+    MODERATE: "RCT",
+    WEAK: "Observational",
+  };
+  return labels[t] || tier || "—";
 }
 
 export function markerStatus(

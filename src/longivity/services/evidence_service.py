@@ -19,7 +19,9 @@ import json
 import logging
 import re
 import time
-from typing import Any
+from typing import Any, Optional
+
+from .evidence_tiers import normalize_evidence_tier
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +99,7 @@ class LongevityEvidenceService:
             {
                 "compound": str,
                 "hallmark": str,
-                "evidence_tier": "TIER_1_STRONG" | "TIER_2_MODERATE" | "TIER_3_PRELIMINARY" | "INSUFFICIENT",
+                "evidence_tier": "MR_VALIDATED" | "MR_PROXY" | "RCT" | "OBSERVATIONAL" | "INSUFFICIENT" | "NON_SYNTHESIZED",
                 "summary": str,
                 "papers": [{"pmid": str, "title": str, "year": int, "study_type": str}],
                 "confidence": float,
@@ -121,17 +123,9 @@ class LongevityEvidenceService:
         })
 
         papers = result.get("papers", [])[:5]
-        evidence_tier = result.get("evidence_tier", "INSUFFICIENT")
-        tier_aliases = {
-            "STRONG": "TIER_1_STRONG",
-            "MODERATE": "TIER_2_MODERATE",
-            "WEAK": "TIER_3_PRELIMINARY",
-            "PRELIMINARY": "TIER_3_PRELIMINARY",
-            "Supported": "TIER_1_STRONG",
-            "Consider": "TIER_2_MODERATE",
-            "Insufficient": "INSUFFICIENT",
-        }
-        evidence_tier = tier_aliases.get(str(evidence_tier), evidence_tier)
+        evidence_tier = normalize_evidence_tier(
+            result.get("evidence_tier"), default="INSUFFICIENT"
+        )
         output = {
             "compound": compound_id,
             "hallmark": hallmark,
@@ -201,7 +195,9 @@ class LongevityEvidenceService:
             "narrative": result.get("synthesis", result.get("narrative", "")),
             "key_biomarkers": list(biomarkers.keys()),
             "citations": [p.get("pmid") for p in result.get("papers", [])[:3] if p.get("pmid")],
-            "evidence_tier": result.get("evidence_tier", "TIER_2_MODERATE"),
+            "evidence_tier": normalize_evidence_tier(
+                result.get("evidence_tier"), default="RCT"
+            ),
             "cached": False,
         }
         _cache_set(key, output)
@@ -256,7 +252,9 @@ class LongevityEvidenceService:
             ],
             "prevention_evidence": result.get("interventions", []),
             "citations": [p.get("pmid") for p in result.get("papers", [])[:5] if p.get("pmid")],
-            "evidence_tier": result.get("evidence_tier", "TIER_2_MODERATE"),
+            "evidence_tier": normalize_evidence_tier(
+                result.get("evidence_tier"), default="RCT"
+            ),
             "cached": False,
         }
         _cache_set(key, output)
@@ -328,7 +326,9 @@ class LongevityEvidenceService:
             "synthesis": result.get("synthesis", result.get("summary", "")),
             "recommended_surveillance": _get_surveillance_recommendations(dna_repair_genes, patient_sex),
             "citations": [p.get("pmid") for p in result.get("papers", [])[:5] if p.get("pmid")],
-            "evidence_tier": result.get("evidence_tier", "TIER_2_MODERATE"),
+            "evidence_tier": normalize_evidence_tier(
+                result.get("evidence_tier"), default="RCT"
+            ),
             "cached": False,
         }
         _cache_set(key, output)
@@ -506,24 +506,15 @@ def _map_research_question_result(raw: dict) -> dict:
     evidence_tier = synthesized.get("evidence_tier")
     if not evidence_tier:
         if confidence >= 0.75 and papers:
-            evidence_tier = "TIER_1_STRONG"
+            evidence_tier = "RCT"
         elif confidence >= 0.5 and papers:
-            evidence_tier = "TIER_2_MODERATE"
+            evidence_tier = "RCT"
         elif papers:
-            evidence_tier = "TIER_3_PRELIMINARY"
+            evidence_tier = "OBSERVATIONAL"
         else:
             evidence_tier = "INSUFFICIENT"
-    # Normalize oncology / scorer-style tiers if present
-    tier_map = {
-        "Supported": "TIER_1_STRONG",
-        "Consider": "TIER_2_MODERATE",
-        "Insufficient": "INSUFFICIENT",
-        "STRONG": "TIER_1_STRONG",
-        "MODERATE": "TIER_2_MODERATE",
-        "WEAK": "TIER_3_PRELIMINARY",
-        "PRELIMINARY": "TIER_3_PRELIMINARY",
-    }
-    evidence_tier = tier_map.get(str(evidence_tier), evidence_tier)
+    # Normalize scorer / legacy aliases onto the canonical Wave-17 scale
+    evidence_tier = normalize_evidence_tier(evidence_tier, default="INSUFFICIENT")
 
     summary = (
         synthesized.get("evidence_summary")
