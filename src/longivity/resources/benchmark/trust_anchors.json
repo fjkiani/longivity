@@ -4,10 +4,10 @@
     "generated": "2026-07-04",
     "description": "Machine-readable trust anchor registry for Longivity. Every system output traces to one of these anchors.",
     "anchor_types": {
-      "DETERMINISTIC_FORMULA": "Published mathematical formula. Same inputs always produce same output. Cannot hallucinate.",
+      "DETERMINISTIC_FORMULA": "Published mathematical formula. Same inputs always produce same output — pure calculation, no generative step.",
       "MR_VALIDATED": "Mendelian Randomization causal evidence. Genetically-instrumented causal estimate — stronger than observational association.",
       "MR_PROXY": "Pathway proxy MR (instrument ≠ compound). Do not treat as direct compound MR_VALIDATED.",
-      "DETERMINISTIC_LOOKUP": "Published lookup table. Deterministic from SNP genotype. Cannot hallucinate.",
+      "DETERMINISTIC_LOOKUP": "Published lookup table. Deterministic from SNP genotype — table lookup only, no generative step.",
       "PUBLISHED_THRESHOLD": "Threshold from peer-reviewed publication. Applied deterministically to wearable values."
     }
   },
@@ -133,7 +133,7 @@
       "citation": "Corder EH et al. Science. 1993. PMID 8346443",
       "pmid": "8346443",
       "doi": null,
-      "claim": "Two SNPs (rs429358 + rs7412) deterministically determine APOE genotype e2/e2 through e4/e4. e4/e4 = 8-12× elevated Alzheimer's disease risk. Cannot hallucinate — pure lookup table.",
+      "claim": "Two SNPs (rs429358 + rs7412) deterministically determine APOE genotype e2/e2 through e4/e4. e4/e4 = 8-12× elevated Alzheimer's disease risk — pure lookup table, no generative inference.",
       "genotype_risk": {
         "e2/e2": "REDUCED_RISK",
         "e2/e3": "REFERENCE",
