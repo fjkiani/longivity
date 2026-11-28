@@ -148,10 +148,13 @@ def compute_ascvd_risk(
 def compute_ascvd_from_biomarkers(body: Dict[str, Any]) -> Dict[str, Any]:
     """Extract PCE inputs from a biomarker payload dict."""
     from longivity.services.longevity_phenoage_level0 import _coerce_float, _normalize_biomarker_keys
+    from longivity.services.marker_alias_normalizer import expand_aliases_for_engines
 
     age = body.get("age") or body.get("chronological_age")
     sex = body.get("sex")
-    bio = _normalize_biomarker_keys(body.get("biomarkers") or {})
+    bio = expand_aliases_for_engines(
+        _normalize_biomarker_keys(body.get("biomarkers") or {})
+    )
 
     if not age or not sex:
         return {
@@ -160,8 +163,10 @@ def compute_ascvd_from_biomarkers(body: Dict[str, Any]) -> Dict[str, Any]:
             "missing": [k for k in ["age", "sex"] if not body.get(k)],
         }
 
-    tc = _coerce_float(bio.get("total_cholesterol") or bio.get("total_chol"))
-    hdl = _coerce_float(bio.get("hdl_cholesterol") or bio.get("hdl"))
+    tc = _coerce_float(bio.get("total_cholesterol") or bio.get("total_chol") or bio.get("tc"))
+    hdl = _coerce_float(
+        bio.get("hdl_cholesterol") or bio.get("hdl_c") or bio.get("hdl")
+    )
     sbp = _coerce_float(bio.get("systolic_bp") or bio.get("sbp"))
 
     missing = []

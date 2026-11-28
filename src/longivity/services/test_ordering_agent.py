@@ -1,5 +1,5 @@
 """
-Test Ordering Agent — 3-step deterministic agent for recommending lab test panels.
+Panel Gap Engine — 3-step deterministic engine for recommending lab test panels.
 
 Step A: Gap Detection
     Compares patient's existing biomarker values against the required marker set
@@ -30,6 +30,7 @@ from .biomarker_registry_service import (
     get_panels_by_tier,
     get_panels_for_hallmark,
 )
+from .marker_alias_normalizer import normalize_marker_key_set
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,8 @@ def detect_gaps(
         }
     """
     all_markers = get_all_markers()
+    # DEMO / lab aliases (glucose_mg_dl, crp, …) resolve to registry keys
+    present = normalize_marker_key_set(existing_marker_keys)
 
     missing_t1, missing_t2, missing_t3 = [], [], []
     t1_total = 0
@@ -79,7 +82,7 @@ def detect_gaps(
             if sex.lower() == "female" and domain == "hormones_male":
                 continue
 
-        if key not in existing_marker_keys:
+        if key not in present:
             if tier == "tier_1":
                 missing_t1.append(key)
             elif tier == "tier_2":

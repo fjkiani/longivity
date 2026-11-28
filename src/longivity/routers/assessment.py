@@ -48,7 +48,12 @@ _OPTIMAL_HALLMARK_STATUSES = frozenset({"OPTIMAL", "NORMAL", "INACTIVE"})
 
 def _panel_to_biomarkers(panel: BiomarkerPanel) -> dict[str, float]:
     """Convert a stored panel's values to the biomarker dict expected by assessment services."""
-    return {v.marker_key: v.value for v in (panel.values or [])}
+    from ..services.marker_alias_normalizer import expand_aliases_for_engines
+
+    raw = {v.marker_key: v.value for v in (panel.values or [])}
+    # Canonicalize DEMO aliases → registry keys, then expand engine aliases
+    # so PhenoAge / ASCVD / hallmark scorers resolve glucose_mg_dl↔glucose etc.
+    return expand_aliases_for_engines(raw)
 
 
 def _age_from_dob(dob_str: str | None, at: datetime | None = None) -> int | None:
