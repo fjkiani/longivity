@@ -825,7 +825,7 @@ function PatientPageInner() {
               ))}
             </div>
           )}
-          {tab === "assessment" && assessmentSub === "core" && (
+          {tab === "assessment" && (
             <div className="flex gap-2 mb-4">
               {([
                 ["core", "PhenoAge & Compounds"],
@@ -849,7 +849,7 @@ function PatientPageInner() {
               ))}
             </div>
           )}
-          {tab === "agent" && agentSub === "pipeline" && (
+          {tab === "agent" && (
             <div className="flex gap-2 mb-4">
               {([
                 ["pipeline", "Pipeline"],
@@ -1139,7 +1139,7 @@ function PatientPageInner() {
             </div>
           )}
 
-          {tab === "assessment" && (
+          {tab === "assessment" && assessmentSub === "core" && (
             <div className="space-y-4">
               {!latestPanel ? (
                 <ClinicMessage
@@ -1616,7 +1616,7 @@ function PatientPageInner() {
             </div>
           )}
 
-          {tab === "agent" && (
+          {tab === "agent" && agentSub === "pipeline" && (
             <div className="space-y-4">
               <div className="clinic-panel p-4">
                 <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">

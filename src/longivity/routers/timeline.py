@@ -91,6 +91,9 @@ def _event_summary(event: PatientEvent) -> str:
         return f"Sent to {p.get('lab', 'lab')}"
     if t == "test_order_resulted":
         return "Results received"
+    if t == "medications_updated":
+        n = p.get("count", len(p.get("medications") or []))
+        return f"Medications updated ({n})"
     if t == "compound_started":
         return f"Started {p.get('compound_id', 'compound')} — {p.get('dose', '')}"
     if t == "compound_stopped":
