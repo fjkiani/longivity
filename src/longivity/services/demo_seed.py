@@ -9,10 +9,79 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from longivity.core.security import hash_password
-from longivity.db.models import BiomarkerPanel, Clinic, ClinicUser, PanelValue, Patient, PatientEvent
+from longivity.db.models import (
+    BiomarkerPanel,
+    Clinic,
+    ClinicUser,
+    PanelValue,
+    Patient,
+    PatientEvent,
+    TestOrder,
+    TestOrderResult,
+)
 from longivity.services.patient_event_service import record_event
 
 logger = logging.getLogger(__name__)
+
+
+async def _wipe_patient_graph(db: AsyncSession, patient: Patient) -> None:
+    """
+    Delete a patient and dependents in FK-safe order.
+
+    SQLite (Render demo fallback) does not ON DELETE CASCADE for patient FKs;
+    ORM delete(patient) alone tries to NULL biomarker_panels.patient_id → IntegrityError.
+    """
+    panels = (
+        await db.execute(
+            select(BiomarkerPanel).where(BiomarkerPanel.patient_id == patient.id)
+        )
+    ).scalars().all()
+    panel_ids = [p.id for p in panels]
+
+    if panel_ids:
+        # Detach test_order_results → panel before deleting panels
+        results = (
+            await db.execute(
+                select(TestOrderResult).where(
+                    TestOrderResult.result_panel_id.in_(panel_ids)
+                )
+            )
+        ).scalars().all()
+        for r in results:
+            r.result_panel_id = None
+
+        for panel in panels:
+            vals = (
+                await db.execute(
+                    select(PanelValue).where(PanelValue.panel_id == panel.id)
+                )
+            ).scalars().all()
+            for v in vals:
+                await db.delete(v)
+            await db.delete(panel)
+
+    orders = (
+        await db.execute(select(TestOrder).where(TestOrder.patient_id == patient.id))
+    ).scalars().all()
+    for order in orders:
+        order_results = (
+            await db.execute(
+                select(TestOrderResult).where(TestOrderResult.order_id == order.id)
+            )
+        ).scalars().all()
+        for r in order_results:
+            await db.delete(r)
+        await db.delete(order)
+
+    events = (
+        await db.execute(
+            select(PatientEvent).where(PatientEvent.patient_id == patient.id)
+        )
+    ).scalars().all()
+    for event in events:
+        await db.delete(event)
+
+    await db.delete(patient)
 
 
 def _session_factory():
@@ -399,7 +468,7 @@ async def seed_demo_data(
             )
             demo_patients = result.scalars().all()
             for p in demo_patients:
-                await db.delete(p)
+                await _wipe_patient_graph(db, p)
             await db.flush()
             logger.info("Wiped %s demo patients", len(demo_patients))
 
@@ -446,7 +515,7 @@ async def seed_demo_data(
             if existing and not reset:
                 continue
             if existing and reset:
-                await db.delete(existing)
+                await _wipe_patient_graph(db, existing)
                 await db.flush()
 
             if dry_run:

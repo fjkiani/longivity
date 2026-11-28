@@ -128,6 +128,37 @@ async def test_nof1_berberine_phases_reachable(client):
 
 
 @pytest.mark.asyncio
+async def test_demo_reset_twice_sqlite_no_fk_integrity_error(client):
+    """
+    LIVE BUG: POST /demo/reset on SQLite failed with
+    NOT NULL constraint failed: biomarker_panels.patient_id
+    because delete(patient) nulls FKs without cascading children.
+    """
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "demo@longivity.ai", "password": "DemoPass2026!"},
+    )
+    assert login.status_code == 200, login.text
+    token = login.json().get("access_token")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "X-Demo-Reset-Key": "longivity-demo-reset-2026",
+    }
+
+    for i in range(2):
+        reset = await client.post("/api/v1/demo/reset", headers=headers)
+        assert reset.status_code == 200, f"reset #{i+1}: {reset.text}"
+        body = reset.json()
+        assert body.get("success") is True, body
+
+    intel = await client.get("/api/v1/clinic/intelligence", headers=headers)
+    assert intel.status_code == 200, intel.text
+    pts = (intel.json().get("patients") or [])
+    assert len(pts) >= 1
+    assert any((p.get("current_state") or "") != "NEW" for p in pts), pts[:2]
+
+
+@pytest.mark.asyncio
 async def test_dead_postgres_falls_back_to_sqlite_and_autoseeds(tmp_path, monkeypatch):
     """
     Real Render failure mode: unreachable Postgres DATABASE_URL at cold boot
