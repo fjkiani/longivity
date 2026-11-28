@@ -280,7 +280,18 @@ async function request<T>(
   const res = await fetch(`${getApiBase()}${path}`, { ...options, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `HTTP ${res.status}`);
+    const detail = err.detail || `HTTP ${res.status}`;
+    // Ephemeral Render SQLite recycle → JWT/user gone; force clear demo for re-login
+    if (res.status === 401 && typeof window !== "undefined") {
+      const { clearAuth } = await import("@/lib/auth");
+      clearAuth();
+      throw new Error(
+        typeof detail === "string" && detail.length
+          ? `Session expired (demo DB may have recycled). Re-enter demo: ${detail}`
+          : "Session expired (demo DB may have recycled). Re-enter via /demo-login."
+      );
+    }
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
   }
   if (res.status === 204) return undefined as T;
   return res.json();

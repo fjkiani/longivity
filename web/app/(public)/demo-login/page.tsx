@@ -42,8 +42,10 @@ export default function DemoLoginPage() {
       router.push("/dashboard");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Login failed";
-      if (msg.includes("401") || msg.includes("Unauthorized")) {
-        setError("Demo environment not yet seeded. Run: python scripts/seed_demo.py on the backend.");
+      if (msg.includes("401") || msg.includes("Unauthorized") || msg.toLowerCase().includes("not yet seeded")) {
+        setError(
+          "Demo backend not ready or SQLite recycled after idle. Wait for Render wake, then retry — auto-seed should recreate demo@longivity.ai."
+        );
       } else setError(msg);
     } finally {
       setLoading(false);
