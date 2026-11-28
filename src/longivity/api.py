@@ -134,7 +134,7 @@ class EpigeneticClockRequest(BaseModel):
 
 class AgenticAssessRequest(BaseModel):
     """
-    Full agentic assessment via LangGraph multi-agent pipeline.
+    Full agentic assessment via LangGraph clinical pipeline.
 
     Runs: biomarker_agent → (optional) genetic_agent → (optional) cardiovascular_agent
           → longitudinal_agent → gap_detection_agent → report_assembler_agent
@@ -213,7 +213,7 @@ async def epigenetic_clock(body: EpigeneticClockRequest) -> Dict[str, Any]:
 @router.post("/agent/assess")
 async def agentic_assess(body: AgenticAssessRequest) -> Dict[str, Any]:
     """
-    Full multi-agent longevity assessment via LangGraph pipeline.
+    Full clinical pipeline longevity assessment via LangGraph.
 
     Orchestrates 6 specialized agents in a conditional state machine:
     biomarker → genetics (if data) → cardiovascular (if data) →

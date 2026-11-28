@@ -27,8 +27,8 @@ logger = logging.getLogger(__name__)
 # coverage=high pads tier_1 markers to ≥80% so states past DATA_INCOMPLETE are reachable.
 DEMO_JOURNEYS: dict[str, dict] = {
     "DEMO-001": {
-        # Pre-diabetes with incomplete panel → DATA_INCOMPLETE
-        "coverage": "partial",
+        # High tier-1 coverage, assessment never run → ASSESSMENT_PENDING
+        "coverage": "high",
         "events": [],
         "drive_hallmarks": False,
     },
@@ -39,8 +39,8 @@ DEMO_JOURNEYS: dict[str, dict] = {
         "drive_hallmarks": False,
     },
     "DEMO-003": {
-        # Full tier-1 coverage, assessment never run → ASSESSMENT_PENDING
-        "coverage": "high",
+        # CVD clinical outliers (LDL/ApoB) preserved — escalations keep DATA_INCOMPLETE
+        "coverage": "partial",
         "events": [],
         "drive_hallmarks": False,
     },
@@ -95,15 +95,18 @@ _SAFE_ESCALATION_VALUES: dict[str, float] = {
 }
 
 # Registry-keyed hallmark drivers (no dual alias padding).
+# Keep glucose/hscrp below escalation thresholds so high-coverage patients can
+# leave DATA_INCOMPLETE while PhenoAge hallmarks still fire on CBC/ALP/RDW.
 _HALLMARK_DRIVER_VALUES: dict[str, float] = {
-    "glucose": 130.0,
-    "hscrp": 6.0,
-    "rdw": 16.5,
-    "lymphocyte_pct": 15.0,
-    "wbc": 10.5,
-    "alp": 120.0,
-    "mcv": 98.0,
+    "glucose": 95.0,       # ESC-001 triggers at >100
+    "hscrp": 1.5,          # ESC-014 triggers at >3.0
+    "rdw": 17.0,
+    "lymphocyte_pct": 12.0,
+    "wbc": 11.5,
+    "alp": 140.0,
+    "mcv": 100.0,
     "creatinine": 1.15,
+    "albumin": 3.7,
 }
 
 
@@ -142,6 +145,8 @@ def _tier1_pad_values(
     by_key: dict[str, dict] = {
         v["marker_key"]: dict(v) for v in _canonicalize_panel_values(existing_values)
     }
+    # Clinical keys present before padding (e.g. DEMO-003 LDL 168 / ApoB 115)
+    # must never be rewritten by escalation neutralization.
     preserved = set(by_key.keys())
 
     for m in get_all_markers():
@@ -156,7 +161,7 @@ def _tier1_pad_values(
                 continue
             if sex.lower() == "female" and domain == "hormones_male":
                 continue
-        # Preserve existing clinical values — do not overwrite
+        # Fill missing only — never invent dual alias keys alongside canonical ones
         if key in by_key:
             continue
         if key in _SAFE_ESCALATION_VALUES:
@@ -189,20 +194,9 @@ def _tier1_pad_values(
             "flag": None,
         }
 
-    if drive_hallmarks:
-        for key, value in _HALLMARK_DRIVER_VALUES.items():
-            prev = by_key.get(key) or {
-                "marker_key": key,
-                "marker_display": key,
-                "unit": None,
-                "ref_low": None,
-                "ref_high": None,
-                "flag": "H",
-            }
-            by_key[key] = {**prev, "value": value, "marker_key": key, "flag": "H"}
-
-    # Neutralize escalation only on PADDED (non-preserved) keys so DEMO clinical
-    # outliers (LDL 168, ApoB 115, …) are not silently rewritten to "healthy".
+    # High-coverage journeys clear escalations on PADDED keys only so states can
+    # progress past DATA_INCOMPLETE. Preserved clinical outliers (DEMO-003 LDL/
+    # ApoB) are never rewritten here.
     try:
         import json
         from pathlib import Path
@@ -213,7 +207,7 @@ def _tier1_pad_values(
         )
         raw = json.loads(rules_path.read_text())
         rules = raw if isinstance(raw, list) else raw.get("rules", [])
-        for _ in range(6):
+        for _ in range(8):
             latest = {k: float(v["value"]) for k, v in by_key.items()}
             triggered = apply_escalation_rules(latest, set(latest)).get("triggered_rules") or []
             if not triggered:
@@ -221,8 +215,6 @@ def _tier1_pad_values(
             for rule in triggered:
                 mk = rule.get("trigger_marker")
                 if not mk or mk in preserved:
-                    continue
-                if drive_hallmarks and mk in _HALLMARK_DRIVER_VALUES:
                     continue
                 op = None
                 thr = None
@@ -232,6 +224,10 @@ def _tier1_pad_values(
                         thr = r.get("condition_threshold")
                         break
                 if thr is None:
+                    # Fall back to safe table when rule threshold is null
+                    if mk in _SAFE_ESCALATION_VALUES:
+                        prev = by_key.get(mk) or {"marker_key": mk, "marker_display": mk}
+                        by_key[mk] = {**prev, "value": _SAFE_ESCALATION_VALUES[mk], "marker_key": mk}
                     continue
                 thr_f = float(thr)
                 if op == "lt":
@@ -249,6 +245,19 @@ def _tier1_pad_values(
                 by_key[mk] = {**prev, "value": new_val, "marker_key": mk}
     except Exception as e:
         logger.warning("Escalation neutralization failed: %s", e)
+
+    # Apply hallmark drivers AFTER neutralization (values stay below ESC thresholds).
+    if drive_hallmarks:
+        for key, value in _HALLMARK_DRIVER_VALUES.items():
+            prev = by_key.get(key) or {
+                "marker_key": key,
+                "marker_display": key,
+                "unit": None,
+                "ref_low": None,
+                "ref_high": None,
+                "flag": "H",
+            }
+            by_key[key] = {**prev, "value": value, "marker_key": key, "flag": "H"}
 
     return list(by_key.values())
 

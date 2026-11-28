@@ -228,7 +228,7 @@ export default function BenchmarkPanel() {
           <ul className="space-y-3 text-xs text-[var(--ink)]">
             <li className="flex items-start gap-2">
               <span className="text-[var(--ink-muted)] mt-0.5 shrink-0 font-bold">·</span>
-              <span><strong>LangGraph multi-agent pipeline</strong> — 6-agent pipeline on <code className="font-mono text-[10px]">/api/v1/longevity/agent/assess</code>.</span>
+              <span><strong>LangGraph clinical pipeline</strong> — 6-step pipeline on <code className="font-mono text-[10px]">/api/v1/longevity/agent/assess</code>.</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-[var(--ink-muted)] mt-0.5 shrink-0 font-bold">·</span>

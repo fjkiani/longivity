@@ -1,5 +1,5 @@
 """
-longivity.agents — LangGraph multi-agent longevity assessment pipeline.
+longivity.agents — LangGraph clinical pipeline longevity assessment.
 
 Public API:
     get_longevity_graph()  → compiled LangGraph StateGraph

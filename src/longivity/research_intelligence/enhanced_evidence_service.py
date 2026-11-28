@@ -24,13 +24,19 @@ from .confidence_scorer import ConfidenceScorer
 
 logger = logging.getLogger(__name__)
 
-LLM_AVAILABLE = True
-try:
-    _probe = get_llm_provider()
-    if not _probe.is_available():
-        LLM_AVAILABLE = False
-except Exception:
-    LLM_AVAILABLE = False
+# Lazy — do not probe providers at import time (avoids freezes / key checks on boot).
+LLM_AVAILABLE: Optional[bool] = None
+
+
+def _resolve_llm_available() -> bool:
+    global LLM_AVAILABLE
+    if LLM_AVAILABLE is None:
+        try:
+            LLM_AVAILABLE = get_llm_provider().is_available()
+        except Exception:
+            LLM_AVAILABLE = False
+    return bool(LLM_AVAILABLE)
+
 
 _scorer = ConfidenceScorer()
 
@@ -94,7 +100,7 @@ class EnhancedEvidenceService:
         Now includes disease context in prompt and replaces LLM confidence with
         ConfidenceScorer output.
         """
-        if not LLM_AVAILABLE:
+        if not _resolve_llm_available():
             logger.warning("LLM not available for evidence extraction")
             return None
         try:
@@ -111,16 +117,17 @@ class EnhancedEvidenceService:
             biomarker_str = ", ".join(
                 f"{k}={v}" for k, v in biomarkers.items()
             ) if biomarkers else "none specified"
+            topic = disease or "aging"
 
             system_message = (
-                "You are a clinical biomedical research analyst specializing in oncology and precision medicine. "
+                "You are a clinical biomedical research analyst specializing in longevity and aging biology. "
                 "Extract structured, clinically actionable information from research papers."
             )
 
-            prompt = f"""Analyze these research papers about {compound} for {disease}.
+            prompt = f"""Analyze these research papers about {compound} for {topic}.
 
 Patient context:
-- Disease: {disease}
+- Topic: {topic}
 - Biomarkers: {biomarker_str}
 - Treatment line: {treatment_line or "not specified"}
 
@@ -133,12 +140,12 @@ For each mechanism, classify the study design and rate biomarker relevance:
 {{
   "mechanisms": [
     {{
-      "mechanism": "brief_name (e.g. NRF2 activation)",
+      "mechanism": "brief_name (e.g. AMPK activation)",
       "description": "precise molecular description of how it works",
       "study_design": "RCT|observational|in_vivo|in_vitro",
       "sample_size": 0,
-      "ic50_data": {{"value": "2.5 µM", "cell_line": "OVCAR-3", "source": "PMID:XXXXXXXX"}} or null,
-      "biomarker_relevance": {{"HRD": "HIGH|MODERATE|LOW|NA", "BRCA2": "HIGH|MODERATE|LOW|NA"}}
+      "ic50_data": {{"value": "2.5 µM", "cell_line": "HEK293", "source": "PMID:XXXXXXXX"}} or null,
+      "biomarker_relevance": {{"hscrp": "HIGH|MODERATE|LOW|NA", "glucose": "HIGH|MODERATE|LOW|NA"}}
     }}
   ],
   "study_counts": {{
@@ -277,7 +284,7 @@ Rules:
         - Replaces LLM-returned confidence with ConfidenceScorer (deterministic)
         - Returns full mechanism dicts (not just name strings)
         """
-        if not LLM_AVAILABLE:
+        if not _resolve_llm_available():
             return None
         try:
             provider = get_llm_provider()
@@ -295,7 +302,7 @@ Rules:
             ) if biomarkers else "none specified"
 
             system_message = (
-                "You are a clinical biomedical research analyst specializing in oncology and precision medicine. "
+                "You are a clinical biomedical research analyst specializing in longevity and aging biology. "
                 "Extract structured, clinically actionable information from research papers. "
                 "Be precise about study designs, sample sizes, and molecular targets. "
                 "Never invent data — if IC50 or sample size is not in the papers, use null/0."
@@ -320,18 +327,18 @@ Rules:
             json_structure: Dict[str, Any] = {
                 "mechanisms": [
                     {
-                        "mechanism": "NRF2 activation",
+                        "mechanism": "AMPK activation",
                         "description": "precise molecular description",
                         "study_design": "RCT|observational|in_vivo|in_vitro",
                         "sample_size": 250,
                         "ic50_data": {
                             "value": "2.5 µM",
-                            "cell_line": "OVCAR-3",
+                            "cell_line": "HEK293",
                             "source": "PMID:28765432"
                         },
                         "biomarker_relevance": {
                             k: "HIGH|MODERATE|LOW|NA"
-                            for k in (list(biomarkers.keys())[:4] if biomarkers else ["HRD", "BRCA2"])
+                            for k in (list(biomarkers.keys())[:4] if biomarkers else ["hscrp", "glucose"])
                         },
                     }
                 ],

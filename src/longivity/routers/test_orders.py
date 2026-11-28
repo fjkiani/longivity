@@ -114,7 +114,7 @@ async def generate_test_order(
     include_hallmarks: bool = Query(True, description="Run hallmark-driven panel mapping"),
 ):
     """
-    Run the 3-step test ordering agent for a patient and return recommendations.
+    Run the 3-step Panel Gap Engine for a patient and return recommendations.
     Does NOT save to the database — use POST to approve and save.
 
     Steps:

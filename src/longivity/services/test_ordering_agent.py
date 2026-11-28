@@ -328,7 +328,7 @@ def run_test_ordering_agent(
     age: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
-    Run the full 3-step test ordering agent for a patient.
+    Run the full 3-step Panel Gap Engine for a patient.
 
     Args:
         patient_id: Patient UUID.

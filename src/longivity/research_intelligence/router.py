@@ -57,9 +57,9 @@ def _get_synthesizer() -> ValueSynthesizer:
 # ------------------------------------------------------------------
 
 class ResearchContext(BaseModel):
-    disease: str = Field(default="", description="Disease identifier, e.g. 'ovarian_cancer_hgs'")
-    treatment_line: Optional[str] = Field(default=None, description="e.g. 'L1', 'L2', 'prevention'")
-    biomarkers: Dict[str, Any] = Field(default_factory=dict, description="e.g. {'HRD': 'POSITIVE', 'BRCA2': 'HET'}")
+    disease: str = Field(default="aging", description="Topic identifier, e.g. 'aging', 'mitochondrial_dysfunction'")
+    treatment_line: Optional[str] = Field(default=None, description="e.g. 'prevention', 'intervention'")
+    biomarkers: Dict[str, Any] = Field(default_factory=dict, description="e.g. {'hscrp': 3.2, 'glucose': 110}")
 
 
 class ResearchRequest(BaseModel):
@@ -109,13 +109,13 @@ async def research_intelligence(body: ResearchRequest) -> Dict[str, Any]:
     - value_synthesis: persona-routed "what this means" insights
     - query_id: UUID for this query run
 
-    Example request (Scenario 1 — Diana Park):
+    Example request:
     {
-        "question": "What is the evidence for sulforaphane in BRCA2 heterozygous ovarian cancer prevention?",
+        "question": "What is the evidence for urolithin A and mitochondrial aging?",
         "context": {
-            "disease": "ovarian_cancer_hgs",
+            "disease": "aging",
             "treatment_line": "prevention",
-            "biomarkers": {"BRCA2": "HET", "HRD": "POSITIVE"}
+            "biomarkers": {"hscrp": 3.2, "glucose": 110}
         },
         "persona": "patient"
     }
