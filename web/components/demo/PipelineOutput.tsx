@@ -23,6 +23,25 @@ interface HallmarkEntry {
   narrative?: string;
 }
 
+interface DoseObject {
+  range_mg?: string;
+  frequency?: string;
+  source_pmid?: string;
+  source_verified?: boolean;
+  context?: string;
+  source_note?: string;
+}
+
+interface MrAnchorObject {
+  clock?: string;
+  p_value?: number | string;
+  direction?: string;
+  citation?: string;
+  method?: string;
+  pmid?: string | number;
+  note?: string;
+}
+
 interface CompoundRec {
   compound: string;
   display_name: string;
@@ -30,8 +49,33 @@ interface CompoundRec {
   evidence_tier: string;
   evidence_tier_label: string;
   primary_match: string | null;
-  mr_anchor: { clock: string; p_value: number; direction: string; citation: string } | null;
-  dose: string | null;
+  mr_anchor: MrAnchorObject | string | null;
+  dose: string | DoseObject | null;
+}
+
+function formatDose(dose: string | DoseObject | null | undefined): string | null {
+  if (!dose) return null;
+  if (typeof dose === "string") return dose;
+  const parts = [
+    dose.range_mg ? `${dose.range_mg} mg` : null,
+    dose.frequency || null,
+    dose.source_pmid ? `PMID ${dose.source_pmid}` : null,
+    dose.context || dose.source_note || null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+function formatMrAnchor(anchor: MrAnchorObject | string | null | undefined): string | null {
+  if (!anchor) return null;
+  if (typeof anchor === "string") return anchor;
+  const parts = [
+    anchor.citation || null,
+    anchor.p_value != null ? `p=${anchor.p_value}` : null,
+    anchor.clock || null,
+    anchor.direction || null,
+    anchor.method || null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : anchor.note || null;
 }
 
 interface GeneticProfile {
@@ -90,7 +134,7 @@ const TIER_COLORS: Record<string, string> = {
   MR_VALIDATED: "bg-emerald-100 text-emerald-800 border-emerald-300",
   RCT:          "bg-blue-100 text-blue-800 border-blue-300",
   OBSERVATIONAL:"bg-gray-100 text-gray-700 border-gray-300",
-  PROTOCOL:     "bg-violet-100 text-violet-800 border-violet-300",
+  PROTOCOL:     "bg-teal-100 text-teal-800 border-teal-300",
 };
 
 const URGENCY_STYLES: Record<string, { bar: string; badge: string; text: string; bg: string }> = {
@@ -466,14 +510,14 @@ export default function PipelineOutput({ data, rawJson, showRaw, onToggleRaw }: 
                             Targets: {HALLMARK_LABELS[c.primary_match] || c.primary_match}
                           </p>
                         )}
-                        {c.mr_anchor && (
+                        {formatMrAnchor(c.mr_anchor) && (
                           <p className={`text-xs mb-1 ${i === 0 ? "text-gray-400" : "text-gray-500"}`}>
-                            MR anchor: {c.mr_anchor.citation} · p={c.mr_anchor.p_value} · {c.mr_anchor.clock}
+                            MR anchor: {formatMrAnchor(c.mr_anchor)}
                           </p>
                         )}
-                        {c.dose && (
+                        {formatDose(c.dose) && (
                           <p className={`text-sm font-semibold ${i === 0 ? "text-emerald-400" : "text-gray-700"}`}>
-                            {c.dose}
+                            {formatDose(c.dose)}
                           </p>
                         )}
                       </div>

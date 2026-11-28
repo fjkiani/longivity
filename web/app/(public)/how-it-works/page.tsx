@@ -93,7 +93,7 @@ export default function HowItWorksPage() {
       <section className="py-16 px-6 bg-gray-50 border-y border-gray-100">
         <div className="max-w-5xl mx-auto">
           <div className="flex items-start gap-4 mb-6">
-            <StepBadge n={3} color="bg-violet-100 text-violet-700" />
+            <StepBadge n={3} color="bg-emerald-100 text-emerald-700" />
             <div>
               <h2 className="text-2xl font-black text-gray-900 tracking-tight">Map — Hallmarks of Aging</h2>
               <p className="text-gray-500 font-medium mt-1">

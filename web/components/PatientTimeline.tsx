@@ -21,7 +21,7 @@ const EVENT_ICONS: Record<string, string> = {
 const EVENT_COLORS: Record<string, string> = {
   panel_uploaded: "border-blue-300 bg-blue-50",
   panel_created_manual: "border-blue-300 bg-blue-50",
-  assessment_run: "border-purple-300 bg-purple-50",
+  assessment_run: "border-[var(--accent)]/40 bg-[var(--accent-soft)]",
   test_order_generated: "border-yellow-300 bg-yellow-50",
   test_order_approved: "border-green-300 bg-green-50",
   intelligence_computed: "border-gray-200 bg-gray-50",

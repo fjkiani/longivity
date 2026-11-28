@@ -79,7 +79,7 @@ export default function BiomarkerTable({ values }: Props) {
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-gray-900">{label}</span>
                     {isPhenoAge && (
-                      <span className="text-xs bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded font-medium">
+                      <span className="text-xs bg-[var(--accent-soft)] text-[var(--accent)] px-1.5 py-0.5 rounded font-medium">
                         PhenoAge
                       </span>
                     )}

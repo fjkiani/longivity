@@ -5,9 +5,9 @@ const HALLMARKS = [
   {
     id: "genomic",
     label: "Genomic Instability",
-    color: "bg-violet-100 border-violet-300 text-violet-800",
-    activeColor: "bg-violet-600 text-white border-violet-600",
-    dotColor: "bg-violet-500",
+    color: "bg-emerald-100 border-emerald-300 text-emerald-800",
+    activeColor: "bg-emerald-600 text-white border-emerald-600",
+    dotColor: "bg-emerald-500",
     implemented: true,
     markers: ["CRP", "WBC", "Lymphocyte %"],
     signal: "Elevated WBC + low lymphocyte % → immune stress → DNA damage signaling",
@@ -113,7 +113,7 @@ export default function HallmarkMap() {
         <p className="text-xs text-gray-500 font-medium">
           Click a hallmark to see which biomarkers drive it and how the signal is computed.
           <span className="ml-2 inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-violet-500 inline-block" /> Implemented
+            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Implemented
             <span className="w-2 h-2 rounded-full bg-gray-400 inline-block ml-2" /> Not yet
           </span>
         </p>

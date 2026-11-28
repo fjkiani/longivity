@@ -46,7 +46,7 @@ export const SCENARIOS: Scenario[] = [
     age: 52,
     sex: "F",
     accentColor: "violet",
-    badgeColor: "bg-violet-100 text-violet-700",
+    badgeColor: "bg-emerald-100 text-emerald-700",
     endpoint: "full_assessment",
     payload: {
       age: 52,

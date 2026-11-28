@@ -79,7 +79,7 @@ export default function BenchmarkPanel() {
         <ul className="space-y-3 text-xs text-gray-700">
           <li className="flex items-start gap-2">
             <span className="text-gray-400 mt-0.5 shrink-0 font-bold">·</span>
-            <span><strong>LangGraph multi-agent pipeline</strong> — returns 503 if langgraph≥0.2.0 not installed. Tests skip gracefully.</span>
+            <span><strong>LangGraph multi-agent pipeline</strong> — 6-agent pipeline installed on <code className="font-mono text-[10px]">/api/v1/longevity/agent/assess</code>. Returns 503 only if langgraph≥0.2.0 is missing.</span>
           </li>
           <li className="flex items-start gap-2">
             <span className="text-gray-400 mt-0.5 shrink-0 font-bold">·</span>

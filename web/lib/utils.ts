@@ -55,7 +55,7 @@ export function tierColor(tier: string): string {
 export function evidenceTierColor(tier: string): string {
   switch (tier?.toUpperCase()) {
     case "MR_VALIDATED":
-      return "text-purple-700 bg-purple-50 border-purple-200";
+      return "text-teal-800 bg-teal-50 border-teal-200";
     case "RCT":
       return "text-blue-700 bg-blue-50 border-blue-200";
     case "OBSERVATIONAL":

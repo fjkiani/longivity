@@ -11,9 +11,9 @@ export default function PhenoAgeGauge({ chronologicalAge, phenoAge, tier }: Prop
   const isAccelerated = delta != null && delta > 2;
   const isHealthy = delta != null && delta < -2;
 
-  const color = isAccelerated ? "#ef4444" : isHealthy ? "#16a34a" : "#f59e0b";
-  const bgColor = isAccelerated ? "bg-red-50" : isHealthy ? "bg-green-50" : "bg-yellow-50";
-  const textColor = isAccelerated ? "text-red-700" : isHealthy ? "text-green-700" : "text-yellow-700";
+  const color = isAccelerated ? "#ef4444" : isHealthy ? "#0d6b56" : "#f59e0b";
+  const bgColor = isAccelerated ? "bg-red-50" : isHealthy ? "bg-[var(--accent-soft)]" : "bg-yellow-50";
+  const textColor = isAccelerated ? "text-red-700" : isHealthy ? "text-[var(--accent)]" : "text-yellow-700";
 
   // Simple arc gauge using SVG
   const radius = 60;

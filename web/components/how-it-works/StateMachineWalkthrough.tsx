@@ -59,11 +59,11 @@ const STATES = [
   {
     id: "ORDER_PENDING",
     label: "Order Pending",
-    color: "bg-violet-100 border-violet-300 text-violet-800",
-    activeColor: "bg-violet-600 text-white border-violet-600",
+    color: "bg-emerald-100 border-emerald-300 text-emerald-800",
+    activeColor: "bg-emerald-600 text-white border-emerald-600",
     description: "Assessment run. Escalation rules fired. Test order recommended.",
     action: "Review & approve test order",
-    actionColor: "text-violet-600",
+    actionColor: "text-emerald-600",
     conditions: ["Assessment exists", "Escalation rules triggered", "No approved order"],
     scenario: {
       patient: "PhenoAge = 64.2yr (chron 52). +12yr acceleration. Glucose 7.1 → escalation rule fires.",

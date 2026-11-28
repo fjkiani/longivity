@@ -145,7 +145,7 @@ const STEPS: Step[] = [
 const COLOR_MAP: Record<string, { bg: string; text: string; border: string; pill: string; bar: string; num: string }> = {
   emerald: { bg: "bg-emerald-50",  text: "text-emerald-700", border: "border-emerald-200", pill: "bg-emerald-100 text-emerald-800 border-emerald-300", bar: "bg-emerald-500", num: "bg-emerald-100 text-emerald-700" },
   blue:    { bg: "bg-blue-50",     text: "text-blue-700",    border: "border-blue-200",    pill: "bg-blue-100 text-blue-800 border-blue-300",    bar: "bg-blue-500",    num: "bg-blue-100 text-blue-700" },
-  violet:  { bg: "bg-violet-50",   text: "text-violet-700",  border: "border-violet-200",  pill: "bg-violet-100 text-violet-800 border-violet-300",  bar: "bg-violet-500",  num: "bg-violet-100 text-violet-700" },
+  violet:  { bg: "bg-emerald-50",   text: "text-emerald-700",  border: "border-emerald-200",  pill: "bg-emerald-100 text-emerald-800 border-emerald-300",  bar: "bg-emerald-500",  num: "bg-emerald-100 text-emerald-700" },
   sky:     { bg: "bg-sky-50",      text: "text-sky-700",     border: "border-sky-200",     pill: "bg-sky-100 text-sky-800 border-sky-300",     bar: "bg-sky-500",     num: "bg-sky-100 text-sky-700" },
   orange:  { bg: "bg-orange-50",   text: "text-orange-700",  border: "border-orange-200",  pill: "bg-orange-100 text-orange-800 border-orange-300",  bar: "bg-orange-500",  num: "bg-orange-100 text-orange-700" },
   rose:    { bg: "bg-rose-50",     text: "text-rose-700",    border: "border-rose-200",    pill: "bg-rose-100 text-rose-800 border-rose-300",    bar: "bg-rose-500",    num: "bg-rose-100 text-rose-700" },

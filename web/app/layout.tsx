@@ -29,7 +29,7 @@ export default function RootLayout({
       <body
         className={`${fraunces.variable} ${dmSans.variable} font-sans antialiased bg-[var(--surface)] text-[var(--ink)]`}
       >
-        <div className="flex min-h-screen flex-col overflow-hidden">
+        <div className="flex min-h-screen flex-col overflow-x-hidden">
           {children}
         </div>
       </body>
