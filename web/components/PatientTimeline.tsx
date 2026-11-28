@@ -18,32 +18,40 @@ const EVENT_ICONS: Record<string, string> = {
   clinician_note: "📝",
 };
 
+/** Clinical token borders/backgrounds — no pink/blue/yellow/gray sludge. */
 const EVENT_COLORS: Record<string, string> = {
-  panel_uploaded: "border-blue-300 bg-blue-50",
-  panel_created_manual: "border-blue-300 bg-blue-50",
+  panel_uploaded: "border-[var(--accent)]/30 bg-[var(--accent-soft)]",
+  panel_created_manual: "border-[var(--accent)]/30 bg-[var(--accent-soft)]",
   assessment_run: "border-[var(--accent)]/40 bg-[var(--accent-soft)]",
-  test_order_generated: "border-yellow-300 bg-yellow-50",
-  test_order_approved: "border-green-300 bg-green-50",
-  intelligence_computed: "border-gray-200 bg-gray-50",
-  compound_started: "border-pink-300 bg-pink-50",
+  test_order_generated: "border-[var(--warn)]/40 bg-[var(--muted)]",
+  test_order_approved: "border-[var(--success)]/40 bg-[var(--accent-soft)]",
+  test_order_sent: "border-[var(--border-strong)] bg-[var(--muted)]",
+  test_order_resulted: "border-[var(--accent)]/30 bg-[var(--accent-soft)]",
+  intelligence_computed: "border-[var(--border)] bg-[var(--muted)]",
+  compound_started: "border-[var(--accent)]/50 bg-[var(--accent-soft)]",
+  compound_stopped: "border-[var(--danger)]/30 bg-[var(--muted)]",
+  clinician_note: "border-[var(--border-strong)] bg-[var(--surface-elevated)]",
 };
 
 interface Props {
   patientId: string;
+  refreshKey?: number;
 }
 
-export default function PatientTimeline({ patientId }: Props) {
+export default function PatientTimeline({ patientId, refreshKey = 0 }: Props) {
   const [timeline, setTimeline] = useState<PatientTimelineType | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setLoading(true);
+    setError(null);
     intelligenceApi
       .getPatientTimeline(patientId)
       .then(setTimeline)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [patientId]);
+  }, [patientId, refreshKey]);
 
   if (loading) {
     return (
@@ -69,7 +77,7 @@ export default function PatientTimeline({ patientId }: Props) {
       {timeline.events.map((event) => {
         const icon = EVENT_ICONS[event.event_type] || "•";
         const colorClass =
-          EVENT_COLORS[event.event_type] || "border-gray-200 bg-white";
+          EVENT_COLORS[event.event_type] || "border-[var(--border)] bg-[var(--surface-elevated)]";
         return (
           <div
             key={event.id}
@@ -79,15 +87,15 @@ export default function PatientTimeline({ patientId }: Props) {
               <span className="text-lg shrink-0">{icon}</span>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-sm font-medium text-gray-800">
+                  <span className="text-sm font-medium text-[var(--ink)]">
                     {event.summary}
                   </span>
-                  <span className="text-xs text-gray-400 shrink-0">
+                  <span className="text-xs text-[var(--ink-muted)] shrink-0">
                     {new Date(event.event_at).toLocaleString()}
                   </span>
                 </div>
                 {event.actor_name && (
-                  <div className="text-xs text-gray-500 mt-0.5">
+                  <div className="text-xs text-[var(--ink-muted)] mt-0.5">
                     by {event.actor_name}
                   </div>
                 )}

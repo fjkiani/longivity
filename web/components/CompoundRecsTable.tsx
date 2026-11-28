@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { cn, evidenceTierColor } from "@/lib/utils";
-import { evidenceApi, CompoundEvidence } from "@/lib/api";
+import { evidenceApi, CompoundEvidence, timelineApi } from "@/lib/api";
 
 interface MrAnchor {
   clock?: string;
@@ -47,6 +47,7 @@ function formatDose(dose: string | DoseObject | null | undefined): string | null
 interface Props {
   recs: CompoundRec[];
   patientId?: string;
+  onCompoundStarted?: (compoundId: string) => void;
 }
 
 const TIER_LABELS: Record<string, string> = {
@@ -74,9 +75,11 @@ function extractPmids(anchor: MrAnchor | string | null | undefined): string[] {
   return [String(anchor.pmid)];
 }
 
-export default function CompoundRecsTable({ recs, patientId }: Props) {
+export default function CompoundRecsTable({ recs, patientId, onCompoundStarted }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [startingId, setStartingId] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
   const [evidenceById, setEvidenceById] = useState<Record<string, CompoundEvidence | { offline: true; message: string }>>({});
 
   if (!recs || recs.length === 0) {
@@ -85,6 +88,26 @@ export default function CompoundRecsTable({ recs, patientId }: Props) {
         No compound recommendations for this panel.
       </div>
     );
+  }
+
+  async function startCompound(rec: CompoundRec) {
+    if (!patientId) return;
+    setStartingId(rec.compound_id);
+    setStartError(null);
+    try {
+      const dose =
+        typeof rec.dose === "string"
+          ? rec.dose
+          : rec.dose?.range_mg
+            ? `${rec.dose.range_mg} mg`
+            : undefined;
+      await timelineApi.startCompound(patientId, rec.compound_id, dose);
+      onCompoundStarted?.(rec.compound_id);
+    } catch (e: unknown) {
+      setStartError(e instanceof Error ? e.message : "Failed to start compound");
+    } finally {
+      setStartingId(null);
+    }
   }
 
   async function loadEvidence(rec: CompoundRec) {
@@ -118,6 +141,11 @@ export default function CompoundRecsTable({ recs, patientId }: Props) {
 
   return (
     <div className="space-y-2">
+      {startError && (
+        <p className="text-xs text-[var(--danger)] bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+          {startError}
+        </p>
+      )}
       {recs.map((rec) => {
         const mrText = formatMrAnchor(rec.mr_anchor);
         const pmids = extractPmids(rec.mr_anchor);
@@ -187,17 +215,27 @@ export default function CompoundRecsTable({ recs, patientId }: Props) {
                   </div>
                 </div>
                 {patientId && (
-                  <button
-                    type="button"
-                    onClick={() => loadEvidence(rec)}
-                    className="text-xs font-semibold text-[var(--accent)] hover:underline"
-                  >
-                    {loadingId === rec.compound_id
-                      ? "Loading…"
-                      : isOpen
-                        ? "Hide evidence"
-                        : "Evidence"}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => startCompound(rec)}
+                      disabled={startingId === rec.compound_id}
+                      className="text-xs font-semibold bg-[var(--accent)] text-white px-2.5 py-1 rounded-md hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                    >
+                      {startingId === rec.compound_id ? "Starting…" : "Start Compound"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => loadEvidence(rec)}
+                      className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      {loadingId === rec.compound_id
+                        ? "Loading…"
+                        : isOpen
+                          ? "Hide evidence"
+                          : "Evidence"}
+                    </button>
+                  </>
                 )}
               </div>
             </div>
