@@ -6,14 +6,14 @@ Fetches MEDLINE XML via NCBI efetch (no pubmed_parser / lxml dependency).
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
-import time
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional
 
 import httpx
+
+from longivity.research_intelligence._ncbi_http import ncbi_get
 
 logger = logging.getLogger(__name__)
 
@@ -27,23 +27,16 @@ class DeepPubMedParser:
     def __init__(self, email: Optional[str] = None, api_key: Optional[str] = None):
         self.email = email or os.getenv("NCBI_USER_EMAIL", DEFAULT_EMAIL) or DEFAULT_EMAIL
         self.api_key = api_key or os.getenv("NCBI_USER_API_KEY") or None
-        self._min_interval = 0.34 if not self.api_key else 0.11
-        self._lock = asyncio.Lock()
-        self._last_request_at = 0.0
         self._client: Optional[httpx.AsyncClient] = None
+
+    @property
+    def _has_api_key(self) -> bool:
+        return bool(self.api_key)
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(timeout=45.0)
         return self._client
-
-    async def _throttle(self) -> None:
-        async with self._lock:
-            now = time.monotonic()
-            wait = self._min_interval - (now - self._last_request_at)
-            if wait > 0:
-                await asyncio.sleep(wait)
-            self._last_request_at = time.monotonic()
 
     def _params(self) -> Dict[str, str]:
         params = {"email": self.email, "tool": "longivity_ruo_parser"}
@@ -60,7 +53,6 @@ class DeepPubMedParser:
 
         article_el = root.find(".//PubmedArticle")
         if article_el is None:
-            # PMC OA sometimes returns different roots; try article directly
             article_el = root
 
         medline = article_el.find("MedlineCitation")
@@ -114,10 +106,8 @@ class DeepPubMedParser:
         Full OA XML via FTP is not required — E-utilities MEDLINE is sufficient.
         """
         pmc_id = pmc_id.replace("PMC", "").strip()
-        await self._throttle()
         client = await self._get_client()
 
-        # Resolve PMC → PMID then efetch pubmed
         params = {
             **self._params(),
             "db": "pmc",
@@ -125,9 +115,12 @@ class DeepPubMedParser:
             "retmode": "xml",
         }
         try:
-            resp = await client.get(f"{EUTILS_BASE}/efetch.fcgi", params=params)
-            resp.raise_for_status()
-            # Prefer pubmed id from article-id
+            resp = await ncbi_get(
+                client,
+                f"{EUTILS_BASE}/efetch.fcgi",
+                params,
+                has_api_key=self._has_api_key,
+            )
             root = ET.fromstring(resp.text)
             pmid = ""
             for aid in root.findall(".//{*}article-id"):
@@ -135,19 +128,18 @@ class DeepPubMedParser:
                     pmid = aid.text.strip()
                     break
             if not pmid:
-                # Fallback: use pmc id search in pubmed
-                await self._throttle()
-                search = await client.get(
+                search = await ncbi_get(
+                    client,
                     f"{EUTILS_BASE}/esearch.fcgi",
-                    params={
+                    {
                         **self._params(),
                         "db": "pubmed",
                         "term": f"{pmc_id}[pmc]",
                         "retmode": "json",
                         "retmax": "1",
                     },
+                    has_api_key=self._has_api_key,
                 )
-                search.raise_for_status()
                 ids = search.json().get("esearchresult", {}).get("idlist", [])
                 pmid = ids[0] if ids else ""
             if not pmid:
@@ -169,21 +161,20 @@ class DeepPubMedParser:
             if not batch:
                 continue
             try:
-                await self._throttle()
-                resp = await client.get(
+                resp = await ncbi_get(
+                    client,
                     f"{EUTILS_BASE}/efetch.fcgi",
-                    params={
+                    {
                         **self._params(),
                         "db": "pubmed",
                         "id": ",".join(batch),
                         "retmode": "xml",
                         "rettype": "abstract",
                     },
+                    has_api_key=self._has_api_key,
                 )
-                resp.raise_for_status()
                 root = ET.fromstring(resp.text)
                 for article_el in root.findall(".//PubmedArticle"):
-                    # Wrap single article as mini-XML for reuse
                     mini = ET.Element("PubmedArticleSet")
                     mini.append(article_el)
                     parsed = self._parse_article_xml(ET.tostring(mini, encoding="unicode"))

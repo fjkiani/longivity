@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import os
 
+import httpx
 import pytest
 
 # Clear any cached evidence responses between tests
@@ -77,3 +78,89 @@ async def test_longevity_evidence_service_berberine_live():
     assert float(out.get("confidence") or 0) > 0
     assert out.get("evidence_tier") not in (None, "")
     assert out.get("summary") or out.get("synthesis")
+
+
+_MOCK_ESEARCH = (
+    '{"esearchresult":{"count":"1","retmax":"1","idlist":["39123456"]}}'
+)
+_MOCK_EFETCH = """<?xml version="1.0"?>
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID Version="1">39123456</PMID>
+      <Article>
+        <Journal>
+          <Title>Aging Cell</Title>
+          <JournalIssue>
+            <PubDate><Year>2024</Year></PubDate>
+          </JournalIssue>
+        </Journal>
+        <ArticleTitle>Berberine nutrient sensing and longevity clinical signals</ArticleTitle>
+        <Abstract>
+          <AbstractText>Randomized controlled trial of berberine in aging.</AbstractText>
+        </Abstract>
+        <AuthorList>
+          <Author>
+            <LastName>Lee</LastName>
+            <ForeName>A</ForeName>
+          </Author>
+        </AuthorList>
+        <PublicationTypeList>
+          <PublicationType>Randomized Controlled Trial</PublicationType>
+        </PublicationTypeList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+</PubmedArticleSet>
+"""
+
+
+@pytest.mark.asyncio
+async def test_ncbi_429_retries_and_recovers():
+    """First NCBI call returns 429; ncbi_get must retry and recover to papers."""
+    import longivity.research_intelligence._ncbi_http as ncbi_http
+    from longivity.research_intelligence.portals.pubmed_enhanced import EnhancedPubMedPortal
+
+    # Avoid waiting on process-wide throttle between mock calls
+    ncbi_http._LAST_REQUEST_AT = 0.0
+
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        path = request.url.path
+        if calls["n"] == 1:
+            return httpx.Response(
+                429,
+                headers={"Retry-After": "0"},
+                text="Too Many Requests",
+                request=request,
+            )
+        if "esearch" in path:
+            return httpx.Response(200, text=_MOCK_ESEARCH, request=request)
+        if "efetch" in path:
+            return httpx.Response(
+                200,
+                text=_MOCK_EFETCH,
+                headers={"Content-Type": "application/xml"},
+                request=request,
+            )
+        return httpx.Response(404, text="not found", request=request)
+
+    transport = httpx.MockTransport(handler)
+    portal = EnhancedPubMedPortal()
+    portal._client = httpx.AsyncClient(transport=transport, timeout=10.0)
+
+    try:
+        result = await portal.search_with_analysis(
+            "berberine nutrient sensing aging",
+            max_results=5,
+        )
+    finally:
+        await portal.aclose()
+
+    assert calls["n"] >= 2, f"expected retry after 429, calls={calls['n']}"
+    articles = result.get("articles") or []
+    assert len(articles) >= 1, result
+    assert str(articles[0].get("pmid")) == "39123456"
+    assert articles[0].get("title")

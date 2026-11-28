@@ -11,17 +11,29 @@ from sqlalchemy.orm import DeclarativeBase
 
 logger = logging.getLogger(__name__)
 
-SQLITE_FALLBACK_URL = "sqlite+aiosqlite:///./longevity_runtime.db"
-
 
 class Base(DeclarativeBase):
     pass
 
 
+def default_sqlite_fallback_url() -> str:
+    """Resolve SQLITE_FALLBACK_URL env or pick a writable local SQLite path."""
+    override = (os.getenv("SQLITE_FALLBACK_URL") or "").strip()
+    if override:
+        return override
+    if os.access(".", os.W_OK):
+        return "sqlite+aiosqlite:///./longevity_runtime.db"
+    return "sqlite+aiosqlite:////tmp/longevity_runtime.db"
+
+
+# Mutable module alias used by ensure_runtime_engine / configure_engine
+SQLITE_FALLBACK_URL = default_sqlite_fallback_url()
+
+
 def _normalize_db_url(raw: str) -> str:
     url = (raw or "").strip()
     if not url:
-        return SQLITE_FALLBACK_URL
+        return default_sqlite_fallback_url()
     # Render (and many PaaS providers) inject a postgres:// URL.
     # SQLAlchemy asyncpg driver requires postgresql+asyncpg://.
     if url.startswith("postgres://"):
@@ -32,15 +44,19 @@ def _normalize_db_url(raw: str) -> str:
 
 
 def _create_engine(url: str):
-    kwargs = {"echo": False, "pool_pre_ping": True}
+    kwargs: dict = {"echo": False, "pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
+    elif "postgresql+asyncpg" in url or url.startswith("postgresql"):
+        # Fail fast on dead/unreachable Postgres (Render cold boot)
+        kwargs["connect_args"] = {"timeout": 5}
     return create_async_engine(url, **kwargs)
 
 
 def configure_engine(url: Optional[str] = None):
     """(Re)configure module-level engine + session factory."""
-    global engine, AsyncSessionLocal, DATABASE_URL
+    global engine, AsyncSessionLocal, DATABASE_URL, SQLITE_FALLBACK_URL
+    SQLITE_FALLBACK_URL = default_sqlite_fallback_url()
     DATABASE_URL = _normalize_db_url(url if url is not None else os.getenv("DATABASE_URL", ""))
     engine = _create_engine(DATABASE_URL)
     AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
@@ -50,7 +66,7 @@ def configure_engine(url: Optional[str] = None):
 # Provisional engine at import time (may be swapped during lifespan)
 _raw_env = os.getenv("DATABASE_URL", "")
 if not _raw_env:
-    DATABASE_URL = SQLITE_FALLBACK_URL
+    DATABASE_URL = default_sqlite_fallback_url()
 else:
     DATABASE_URL = _normalize_db_url(_raw_env)
 
@@ -82,10 +98,11 @@ async def ensure_runtime_engine():
     If DATABASE_URL is unset → SQLite.
     If Postgres URL is set but connection fails → SQLite unless ENV=strict_postgres.
     """
-    global engine, AsyncSessionLocal, DATABASE_URL
+    global engine, AsyncSessionLocal, DATABASE_URL, SQLITE_FALLBACK_URL
 
     env_mode = (os.getenv("ENV") or "").strip().lower()
     raw = os.getenv("DATABASE_URL", "").strip()
+    SQLITE_FALLBACK_URL = default_sqlite_fallback_url()
 
     if not raw:
         if not DATABASE_URL.startswith("sqlite"):

@@ -32,15 +32,20 @@ import math
 import urllib.request
 import urllib.error
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, "/workspace/longivity/src")
+_ROOT = Path(__file__).resolve().parents[2]
+_SRC = _ROOT / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
 from longivity.services.longevity_phenoage_level0 import extract_phenoage_marker_values
 
 # ── paths ──────────────────────────────────────────────────────────────────────
-CACHE_DIR = "/workspace/nhanes_cache"
+CACHE_DIR = str(_ROOT / "nhanes_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
 
 NHANES_BASE = "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles"
@@ -296,7 +301,7 @@ def main() -> bool:
         "gates": results,
         "overall_pass": all_pass,
     }
-    out_path = "/workspace/longivity/tests/eval/nhanes_calibration_results.json"
+    out_path = str(Path(__file__).resolve().parent / "nhanes_calibration_results.json")
     with open(out_path, "w") as f:
         json.dump(out, f, indent=2)
     print(f"Saved: {out_path}")

@@ -10,6 +10,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { getApiBase } from "@/lib/api";
 
 type AnchorType =
   | "DETERMINISTIC_FORMULA"
@@ -51,10 +52,6 @@ const TYPE_COLORS: Record<AnchorType, string> = {
   PUBLISHED_THRESHOLD: "bg-amber-100 text-amber-800 border-amber-200",
   DETERMINISTIC_LOOKUP: "bg-purple-100 text-purple-800 border-purple-200",
 };
-
-const API_BASE =
-  (typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL) ||
-  "http://localhost:8000";
 
 /** Static fallback so the panel still renders when the API is offline. */
 const STATIC_FALLBACK: TrustData = {
@@ -107,7 +104,7 @@ export function TrustAnchorPanel() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API_BASE}/api/v1/longevity/benchmark/trust`)
+    fetch(`${getApiBase()}/api/v1/longevity/benchmark/trust`)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();

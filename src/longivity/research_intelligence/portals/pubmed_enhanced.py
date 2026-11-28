@@ -7,16 +7,16 @@ Respects NCBI rate limits (3 req/s without API key, 10 req/s with key).
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 import re
-import time
 import xml.etree.ElementTree as ET
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
+
+from longivity.research_intelligence._ncbi_http import ncbi_get
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +58,11 @@ class EnhancedPubMedPortal:
     def __init__(self, email: Optional[str] = None, api_key: Optional[str] = None):
         self.email = email or os.getenv("NCBI_USER_EMAIL", DEFAULT_EMAIL) or DEFAULT_EMAIL
         self.api_key = api_key or os.getenv("NCBI_USER_API_KEY") or None
-        # NCBI: 3 rps without key, 10 rps with key
-        self._min_interval = 0.34 if not self.api_key else 0.11
-        self._lock = asyncio.Lock()
-        self._last_request_at = 0.0
         self._client: Optional[httpx.AsyncClient] = None
+
+    @property
+    def _has_api_key(self) -> bool:
+        return bool(self.api_key)
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -73,14 +73,6 @@ class EnhancedPubMedPortal:
         if self._client is not None and not self._client.is_closed:
             await self._client.aclose()
 
-    async def _throttle(self) -> None:
-        async with self._lock:
-            now = time.monotonic()
-            wait = self._min_interval - (now - self._last_request_at)
-            if wait > 0:
-                await asyncio.sleep(wait)
-            self._last_request_at = time.monotonic()
-
     def _common_params(self) -> Dict[str, str]:
         params = {"email": self.email, "tool": "longivity_ruo"}
         if self.api_key:
@@ -88,7 +80,6 @@ class EnhancedPubMedPortal:
         return params
 
     async def _esearch(self, query: str, max_results: int = 100) -> List[str]:
-        await self._throttle()
         client = await self._get_client()
         params = {
             **self._common_params(),
@@ -98,15 +89,18 @@ class EnhancedPubMedPortal:
             "retmode": "json",
             "sort": "relevance",
         }
-        resp = await client.get(f"{EUTILS_BASE}/esearch.fcgi", params=params)
-        resp.raise_for_status()
+        resp = await ncbi_get(
+            client,
+            f"{EUTILS_BASE}/esearch.fcgi",
+            params,
+            has_api_key=self._has_api_key,
+        )
         data = resp.json()
         return list(data.get("esearchresult", {}).get("idlist", []) or [])
 
     async def _efetch(self, pmids: List[str]) -> List[Dict[str, Any]]:
         if not pmids:
             return []
-        await self._throttle()
         client = await self._get_client()
         params = {
             **self._common_params(),
@@ -115,8 +109,12 @@ class EnhancedPubMedPortal:
             "retmode": "xml",
             "rettype": "abstract",
         }
-        resp = await client.get(f"{EUTILS_BASE}/efetch.fcgi", params=params)
-        resp.raise_for_status()
+        resp = await ncbi_get(
+            client,
+            f"{EUTILS_BASE}/efetch.fcgi",
+            params,
+            has_api_key=self._has_api_key,
+        )
         return self._parse_pubmed_xml(resp.text)
 
     def _parse_pubmed_xml(self, xml_text: str) -> List[Dict[str, Any]]:

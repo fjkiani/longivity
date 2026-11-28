@@ -22,7 +22,8 @@ def _session_factory():
 
 DEMO_EMAIL = "demo@longivity.ai"
 DEMO_PASSWORD = "DemoPass2026!"
-DEMO_CLINIC_NAME = "Longivity Demo Clinic"
+DEMO_CLINIC_NAME = "Longevity Demo Clinic"
+DEMO_CLINIC_NAME_LEGACY = "Longivity Demo Clinic"
 DEMO_MRN_PREFIX = "DEMO-"
 
 # ── Patient profiles ──────────────────────────────────────────────────────────
@@ -345,8 +346,14 @@ async def seed_demo_data(
         db = _session_factory()()
 
     try:
-        result = await db.execute(select(Clinic).where(Clinic.name == DEMO_CLINIC_NAME))
+        result = await db.execute(
+            select(Clinic).where(
+                Clinic.name.in_([DEMO_CLINIC_NAME, DEMO_CLINIC_NAME_LEGACY])
+            )
+        )
         clinic = result.scalar_one_or_none()
+        if clinic and clinic.name != DEMO_CLINIC_NAME:
+            clinic.name = DEMO_CLINIC_NAME
 
         if clinic and reset:
             result = await db.execute(
@@ -498,9 +505,16 @@ async def maybe_auto_seed_demo() -> Optional[dict]:
         n = int(result.scalar() or 0)
         if n > 0:
             # Still ensure demo patients exist for the demo clinic
-            result = await db.execute(select(Clinic).where(Clinic.name == DEMO_CLINIC_NAME))
+            result = await db.execute(
+                select(Clinic).where(
+                    Clinic.name.in_([DEMO_CLINIC_NAME, DEMO_CLINIC_NAME_LEGACY])
+                )
+            )
             clinic = result.scalar_one_or_none()
             if clinic:
+                if clinic.name != DEMO_CLINIC_NAME:
+                    clinic.name = DEMO_CLINIC_NAME
+                    await db.flush()
                 result = await db.execute(
                     select(func.count()).select_from(Patient).where(
                         Patient.clinic_id == clinic.id,
@@ -508,6 +522,7 @@ async def maybe_auto_seed_demo() -> Optional[dict]:
                     )
                 )
                 if int(result.scalar() or 0) >= 5:
+                    await db.commit()
                     return None
             logger.info("AUTO_SEED_DEMO: demo patients missing — seeding")
             return await seed_demo_data(reset=False, db=db, compute_intelligence=False)

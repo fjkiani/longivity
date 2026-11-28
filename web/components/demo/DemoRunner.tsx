@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { getApiBase } from "@/lib/api";
 import type { Scenario } from "./ScenarioCard";
 import PipelineOutput from "./PipelineOutput";
 import SCENARIO_OUTPUTS from "./scenario_outputs.json";
@@ -16,11 +17,6 @@ const ACCENT: Record<string, { pill: string; num: string; border: string; bg: st
   sky:     { pill: "bg-sky-100 text-sky-700 border-sky-200",       num: "bg-sky-500 text-white",     border: "border-sky-400",     bg: "bg-sky-50" },
   emerald: { pill: "bg-emerald-100 text-emerald-700 border-emerald-200", num: "bg-emerald-500 text-white", border: "border-emerald-400", bg: "bg-emerald-50" },
 };
-
-// API base — reads from env at build time, falls back to Render deployment
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ??
-  "https://longevity-backend.onrender.com";
 
 export default function DemoRunner({ scenarios }: DemoRunnerProps) {
   const [selected, setSelected] = useState<Scenario>(scenarios[0]);
@@ -40,7 +36,7 @@ export default function DemoRunner({ scenarios }: DemoRunnerProps) {
     setIsLive(false);
 
     try {
-      const response = await fetch(`${API_BASE}/api/v1/patients/demo/assessment`, {
+      const response = await fetch(`${getApiBase()}/api/v1/patients/demo/assessment`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

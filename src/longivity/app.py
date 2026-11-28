@@ -143,16 +143,28 @@ _origins: list[str] = (
     else [
         "http://localhost:3000",
         "http://localhost:3001",
+        "https://longivity.vercel.app",
+        "https://longivity-1ipt.vercel.app",
+        "https://longivity-fjkianis-projects.vercel.app",
+        "https://alpha-longevity.vercel.app",
     ]
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+_cors_kwargs: dict = {
+    "allow_origins": _origins,
+    "allow_credentials": True,
+    "allow_methods": ["*"],
+    "allow_headers": ["*"],
+}
+_origin_regex = os.getenv(
+    "ALLOWED_ORIGIN_REGEX",
+    r"^https://(alpha-longevity|longivity)(-[a-z0-9-]+)?\.vercel\.app$",
 )
+# Preview CORS regex for non-production, or whenever explicitly configured
+if _env != "production" or os.getenv("ALLOWED_ORIGIN_REGEX"):
+    _cors_kwargs["allow_origin_regex"] = _origin_regex
+
+app.add_middleware(CORSMiddleware, **_cors_kwargs)
 
 app.include_router(longevity_router)
 app.include_router(auth_router)

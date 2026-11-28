@@ -18,6 +18,7 @@ from longivity.db.database import get_db
 from longivity.db.models import Clinic, Patient
 from longivity.services.demo_seed import (
     DEMO_CLINIC_NAME,
+    DEMO_CLINIC_NAME_LEGACY,
     DEMO_EMAIL,
     DEMO_MRN_PREFIX,
     DEMO_PASSWORD,
@@ -34,8 +35,14 @@ DEMO_RESET_KEY = os.getenv("DEMO_RESET_KEY", "longivity-demo-reset-2026")
 @router.get("/status")
 async def demo_status(db: AsyncSession = Depends(get_db)):
     """Public endpoint — returns demo environment status."""
-    result = await db.execute(select(Clinic).where(Clinic.name == DEMO_CLINIC_NAME))
+    result = await db.execute(
+        select(Clinic).where(
+            Clinic.name.in_([DEMO_CLINIC_NAME, DEMO_CLINIC_NAME_LEGACY])
+        )
+    )
     clinic = result.scalar_one_or_none()
+    if clinic and clinic.name != DEMO_CLINIC_NAME:
+        clinic.name = DEMO_CLINIC_NAME
 
     if not clinic:
         return {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { authApi } from "@/lib/api";
+import { authApi, getApiBase } from "@/lib/api";
 import { saveAuth } from "@/lib/auth";
 
 const DEMO_EMAIL = "demo@longivity.ai";
@@ -115,8 +115,7 @@ export default function DemoLoginPage() {
 
   // Fetch demo status on mount
   useEffect(() => {
-    const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    fetch(`${BASE}/api/v1/demo/status`)
+    fetch(`${getApiBase()}/api/v1/demo/status`)
       .then((r) => r.json())
       .then((d) => {
         if (d.seeded) setSeededCount(d.patient_count);
