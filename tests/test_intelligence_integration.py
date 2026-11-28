@@ -650,3 +650,40 @@ class TestClinicBatchIntelligence:
         sorted_list = sorted(patients, key=lambda p: p["urgency_score"], reverse=True)
         assert sorted_list[0]["patient_id"] == "pt-2"  # highest urgency
         assert sorted_list[-1]["patient_id"] == "pt-1"  # lowest urgency (NEW = 0.0)
+
+
+class TestPanelEventSynthesis:
+    """Defense-in-depth: BiomarkerPanel rows without panel events must leave NEW."""
+
+    def test_synthesize_panel_events_when_timeline_orphaned(self):
+        from longivity.services.patient_intelligence_service import (
+            synthesize_panel_events_from_panels,
+        )
+        from longivity.services.patient_state_engine import PatientState, compute_patient_state
+
+        panels = [
+            {
+                "id": "panel-1",
+                "drawn_at": "2025-11-15T08:30:00+00:00",
+                "source": "quest",
+                "values": [{"marker_key": "crp", "value": 2.0}],
+            }
+        ]
+        timeline = synthesize_panel_events_from_panels([], panels)
+        assert any(e["event_type"] == "panel_uploaded" for e in timeline)
+        state = compute_patient_state(
+            timeline,
+            {"coverage_pct": 40.0, "missing_tier1": ["a"], "escalation_triggered": []},
+            None,
+        )
+        assert state != PatientState.NEW
+
+    def test_synthesize_noop_when_panel_events_exist(self):
+        from longivity.services.patient_intelligence_service import (
+            synthesize_panel_events_from_panels,
+        )
+
+        timeline = [_event("panel_uploaded", offset_days=-3)]
+        panels = [{"id": "p1", "drawn_at": "2025-01-01T00:00:00+00:00", "source": "manual", "values": []}]
+        out = synthesize_panel_events_from_panels(timeline, panels)
+        assert out == timeline

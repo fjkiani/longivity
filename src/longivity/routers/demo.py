@@ -105,7 +105,7 @@ async def demo_reset(
         )
 
     try:
-        result = await seed_demo_data(reset=True, db=db, compute_intelligence=False)
+        result = await seed_demo_data(reset=True, db=db, compute_intelligence=True)
         return {
             "success": True,
             "message": "Demo environment reset successfully",
