@@ -64,8 +64,13 @@ class LongevityEvidenceService:
                 return self._orchestrator
             try:
                 from longivity.research_intelligence.orchestrator import ResearchIntelligenceOrchestrator
-                self._orchestrator = ResearchIntelligenceOrchestrator()
-                logger.info("ResearchIntelligenceOrchestrator initialized")
+                orch = ResearchIntelligenceOrchestrator()
+                if not orch.is_available():
+                    logger.warning("ResearchIntelligenceOrchestrator PubMed portal unavailable")
+                    self._orchestrator = None
+                else:
+                    self._orchestrator = orch
+                    logger.info("ResearchIntelligenceOrchestrator initialized (PubMed live)")
             except Exception as e:
                 logger.warning(f"ResearchIntelligenceOrchestrator unavailable: {e}")
                 self._orchestrator = None
@@ -114,15 +119,30 @@ class LongevityEvidenceService:
             "patient_context": patient_context or {},
         })
 
+        papers = result.get("papers", [])[:5]
+        evidence_tier = result.get("evidence_tier", "INSUFFICIENT")
+        tier_aliases = {
+            "STRONG": "TIER_1_STRONG",
+            "MODERATE": "TIER_2_MODERATE",
+            "WEAK": "TIER_3_PRELIMINARY",
+            "PRELIMINARY": "TIER_3_PRELIMINARY",
+            "Supported": "TIER_1_STRONG",
+            "Consider": "TIER_2_MODERATE",
+            "Insufficient": "INSUFFICIENT",
+        }
+        evidence_tier = tier_aliases.get(str(evidence_tier), evidence_tier)
         output = {
             "compound": compound_id,
             "hallmark": hallmark,
-            "evidence_tier": result.get("evidence_tier", "INSUFFICIENT"),
+            "evidence_tier": evidence_tier,
             "summary": result.get("synthesis", result.get("summary", "")),
-            "papers": result.get("papers", [])[:5],
+            "papers": papers,
             "confidence": result.get("confidence", 0.0),
+            "fallback": bool(result.get("fallback", False)) if papers else True,
             "cached": False,
         }
+        if papers:
+            output["fallback"] = False
         _cache_set(key, output)
         return output
 
@@ -320,12 +340,12 @@ class LongevityEvidenceService:
             return _fallback_response(query, context)
 
         try:
-            result = await asyncio.wait_for(
-                orchestrator.research(query=query, context=context),
-                timeout=30.0,
+            raw = await asyncio.wait_for(
+                orchestrator.research_question(question=query, context=context),
+                timeout=120.0,
             )
-            result = result if isinstance(result, dict) else {"synthesis": str(result)}
-            return self._add_synthesis_status(result)
+            mapped = _map_research_question_result(raw if isinstance(raw, dict) else {})
+            return self._add_synthesis_status(mapped)
         except asyncio.TimeoutError:
             logger.warning(f"Research query timed out: {query[:80]}")
             return _fallback_response(query, context)
@@ -439,12 +459,112 @@ def _get_surveillance_recommendations(dna_repair_genes: dict, sex: str | None) -
     return recs
 
 
+def _map_research_question_result(raw: dict) -> dict:
+    """
+    Map ResearchIntelligenceOrchestrator.research_question() output into the
+    flat schema LongevityEvidenceService callers expect.
+    Produces fallback=False whenever live PubMed articles were retrieved.
+    """
+    portal_results = raw.get("portal_results") or {}
+    pubmed = portal_results.get("pubmed") or {}
+    articles = list(pubmed.get("articles") or [])
+    synthesized = raw.get("synthesized_findings") or {}
+
+    papers = []
+    for art in articles:
+        pmid = str(art.get("pmid") or "").strip()
+        if not pmid:
+            continue
+        pub_types = art.get("publication_types") or []
+        study_type = (
+            art.get("study_type")
+            or art.get("study_design")
+            or (pub_types[0] if pub_types else "other")
+        )
+        papers.append(
+            {
+                "pmid": pmid,
+                "title": art.get("title") or "",
+                "year": art.get("year"),
+                "study_type": study_type,
+                "journal": art.get("journal") or "",
+                "abstract": (art.get("abstract") or "")[:800],
+            }
+        )
+
+    confidence = synthesized.get("overall_confidence")
+    if confidence is None:
+        confidence = 0.55 if papers else 0.0
+    try:
+        confidence = float(confidence)
+    except (TypeError, ValueError):
+        confidence = 0.55 if papers else 0.0
+
+    evidence_tier = synthesized.get("evidence_tier")
+    if not evidence_tier:
+        if confidence >= 0.75 and papers:
+            evidence_tier = "TIER_1_STRONG"
+        elif confidence >= 0.5 and papers:
+            evidence_tier = "TIER_2_MODERATE"
+        elif papers:
+            evidence_tier = "TIER_3_PRELIMINARY"
+        else:
+            evidence_tier = "INSUFFICIENT"
+    # Normalize oncology / scorer-style tiers if present
+    tier_map = {
+        "Supported": "TIER_1_STRONG",
+        "Consider": "TIER_2_MODERATE",
+        "Insufficient": "INSUFFICIENT",
+        "STRONG": "TIER_1_STRONG",
+        "MODERATE": "TIER_2_MODERATE",
+        "WEAK": "TIER_3_PRELIMINARY",
+        "PRELIMINARY": "TIER_3_PRELIMINARY",
+    }
+    evidence_tier = tier_map.get(str(evidence_tier), evidence_tier)
+
+    summary = (
+        synthesized.get("evidence_summary")
+        or synthesized.get("synthesis")
+        or ""
+    )
+    if not summary and papers:
+        # Deterministic grounded abstract summary (no LLM required)
+        lines = []
+        for p in papers[:5]:
+            year = p.get("year") or "n.d."
+            title = (p.get("title") or "Untitled").rstrip(".")
+            snippet = (p.get("abstract") or "").replace("\n", " ").strip()
+            if len(snippet) > 220:
+                snippet = snippet[:217] + "..."
+            lines.append(f"PMID {p['pmid']} ({year}): {title}. {snippet}".strip())
+        summary = (
+            f"Live PubMed retrieval returned {len(papers)} papers. "
+            + " ".join(lines)
+        )
+
+    return {
+        "synthesis": summary,
+        "summary": summary,
+        "papers": papers,
+        "evidence_tier": evidence_tier,
+        "confidence": confidence,
+        "fallback": False if papers else True,
+        "portal_results": portal_results,
+        "synthesized_findings": synthesized,
+        "moat_analysis": raw.get("moat_analysis") or {},
+        "provenance": raw.get("provenance") or {},
+    }
+
+
 def _fallback_response(query: str, context: dict) -> dict:
     """Return a minimal fallback when the orchestrator is unavailable."""
     return {
         "synthesis": (
             "Evidence synthesis unavailable — PubMed/LLM service not configured. "
             "Set NCBI_USER_EMAIL and OPENROUTER_API_KEY environment variables to enable live literature."
+        ),
+        "summary": (
+            "Evidence synthesis unavailable — PubMed/LLM service not configured."
         ),
         "papers": [],
         "evidence_tier": "INSUFFICIENT",

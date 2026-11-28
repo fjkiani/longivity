@@ -2,7 +2,19 @@
  * API client — typed wrappers around the Longevity FastAPI backend.
  */
 
-const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+/** Resolve API origin at call time — same-origin rewrite on Vercel when unset. */
+export function getApiBase(): string {
+  const configured = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/$/, "");
+  if (configured) return configured;
+  if (
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1"
+  ) {
+    return "";
+  }
+  return "http://localhost:8000";
+}
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
@@ -265,7 +277,7 @@ async function request<T>(
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${getApiBase()}${path}`, { ...options, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || `HTTP ${res.status}`);
@@ -342,7 +354,7 @@ export const panelsApi = {
     formData.append("file", file);
     if (drawnAt) formData.append("drawn_at", drawnAt);
 
-    const res = await fetch(`${BASE}/api/v1/patients/${patientId}/upload`, {
+    const res = await fetch(`${getApiBase()}/api/v1/patients/${patientId}/upload`, {
       method: "POST",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
@@ -502,7 +514,7 @@ export const intelligenceApi = {
     const token = getToken();
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    const url = `${BASE}/api/v1/patients/${patientId}/intelligence${forceRefresh ? "?force_refresh=true" : ""}`;
+    const url = `${getApiBase()}/api/v1/patients/${patientId}/intelligence${forceRefresh ? "?force_refresh=true" : ""}`;
     const res = await fetch(url, { headers });
     if (!res.ok) throw new Error(`Intelligence fetch failed: ${res.status}`);
     return res.json();
@@ -522,7 +534,7 @@ export const intelligenceApi = {
     if (params?.min_urgency != null) qs.set("min_urgency", String(params.min_urgency));
     if (params?.limit != null) qs.set("limit", String(params.limit));
     if (params?.offset != null) qs.set("offset", String(params.offset));
-    const url = `${BASE}/api/v1/clinic/intelligence${qs.toString() ? "?" + qs.toString() : ""}`;
+    const url = `${getApiBase()}/api/v1/clinic/intelligence${qs.toString() ? "?" + qs.toString() : ""}`;
     const res = await fetch(url, { headers });
     if (!res.ok) throw new Error(`Clinic intelligence fetch failed: ${res.status}`);
     return res.json();
@@ -532,7 +544,7 @@ export const intelligenceApi = {
     const token = getToken();
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    const res = await fetch(`${BASE}/api/v1/patients/${patientId}/timeline`, { headers });
+    const res = await fetch(`${getApiBase()}/api/v1/patients/${patientId}/timeline`, { headers });
     if (!res.ok) throw new Error(`Timeline fetch failed: ${res.status}`);
     return res.json();
   },
@@ -599,7 +611,7 @@ export interface DemoStatus {
 
 export const demoApi = {
   getStatus: async (): Promise<DemoStatus> => {
-    const res = await fetch(`${BASE}/api/v1/demo/status`);
+    const res = await fetch(`${getApiBase()}/api/v1/demo/status`);
     if (!res.ok) throw new Error(`Demo status failed: ${res.status}`);
     return res.json();
   },
@@ -659,7 +671,7 @@ export const evidenceApi = {
     hallmark = "longevity"
   ): Promise<CompoundEvidence> => {
     const res = await fetch(
-      `${BASE}/api/v1/patients/${patientId}/evidence/compound/${compoundId}?hallmark=${hallmark}`,
+      `${getApiBase()}/api/v1/patients/${patientId}/evidence/compound/${compoundId}?hallmark=${hallmark}`,
       { headers: authHeaders() }
     );
     if (!res.ok) throw new Error(`Evidence fetch failed: ${res.status}`);
@@ -671,7 +683,7 @@ export const evidenceApi = {
     hallmark: string
   ): Promise<HallmarkNarrative> => {
     const res = await fetch(
-      `${BASE}/api/v1/patients/${patientId}/evidence/hallmark/${hallmark}`,
+      `${getApiBase()}/api/v1/patients/${patientId}/evidence/hallmark/${hallmark}`,
       { headers: authHeaders() }
     );
     if (!res.ok) throw new Error(`Hallmark evidence failed: ${res.status}`);
@@ -680,7 +692,7 @@ export const evidenceApi = {
 
   getCancerRisk: async (patientId: string): Promise<CancerRiskSummary> => {
     const res = await fetch(
-      `${BASE}/api/v1/patients/${patientId}/evidence/cancer-risk`,
+      `${getApiBase()}/api/v1/patients/${patientId}/evidence/cancer-risk`,
       { headers: authHeaders() }
     );
     if (!res.ok) throw new Error(`Cancer risk fetch failed: ${res.status}`);
@@ -688,7 +700,7 @@ export const evidenceApi = {
   },
 
   research: async (query: string, context?: Record<string, unknown>) => {
-    const res = await fetch(`${BASE}/api/v1/research-intelligence/research`, {
+    const res = await fetch(`${getApiBase()}/api/v1/research-intelligence/research`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify({ query, context }),
@@ -733,7 +745,7 @@ export interface ChecklistResponse {
 
 export const onboardingApi = {
   start: async (plan: "trial" | "pro" | "enterprise" = "trial", seedDemo = true): Promise<OnboardingStartResponse> => {
-    const res = await fetch(`${BASE}/api/v1/onboarding/start`, {
+    const res = await fetch(`${getApiBase()}/api/v1/onboarding/start`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify({ plan, seed_demo: seedDemo }),
@@ -743,7 +755,7 @@ export const onboardingApi = {
   },
 
   getStatus: async (onboardingId: string): Promise<OnboardingStatus> => {
-    const res = await fetch(`${BASE}/api/v1/onboarding/${onboardingId}/status`, {
+    const res = await fetch(`${getApiBase()}/api/v1/onboarding/${onboardingId}/status`, {
       headers: authHeaders(),
     });
     if (!res.ok) throw new Error(`Status check failed: ${res.status}`);
@@ -751,7 +763,7 @@ export const onboardingApi = {
   },
 
   complete: async (): Promise<{ message: string; completed_at: string; checklist: ChecklistStep[] }> => {
-    const res = await fetch(`${BASE}/api/v1/onboarding/complete`, {
+    const res = await fetch(`${getApiBase()}/api/v1/onboarding/complete`, {
       method: "POST",
       headers: authHeaders(),
     });
@@ -760,7 +772,7 @@ export const onboardingApi = {
   },
 
   getChecklist: async (): Promise<ChecklistResponse> => {
-    const res = await fetch(`${BASE}/api/v1/onboarding/checklist`, {
+    const res = await fetch(`${getApiBase()}/api/v1/onboarding/checklist`, {
       headers: authHeaders(),
     });
     if (!res.ok) throw new Error(`Checklist fetch failed: ${res.status}`);

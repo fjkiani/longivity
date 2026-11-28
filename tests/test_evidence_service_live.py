@@ -1,0 +1,166 @@
+"""Live (unmocked) LongevityEvidenceService / PubMed portal proofs."""
+from __future__ import annotations
+
+import asyncio
+import os
+
+import httpx
+import pytest
+
+# Clear any cached evidence responses between tests
+from longivity.services import evidence_service as es_mod
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache():
+    es_mod._CACHE.clear()
+    yield
+    es_mod._CACHE.clear()
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_is_available_without_or_true():
+    from longivity.research_intelligence.orchestrator import ResearchIntelligenceOrchestrator
+    import inspect
+
+    orch = ResearchIntelligenceOrchestrator()
+    src = inspect.getsource(orch.is_available)
+    assert "or True" not in src
+    assert orch.is_available() is True
+    assert orch.pubmed is not None
+
+
+@pytest.mark.asyncio
+async def test_live_pubmed_research_question_returns_papers():
+    from longivity.research_intelligence.orchestrator import ResearchIntelligenceOrchestrator
+
+    orch = ResearchIntelligenceOrchestrator()
+    assert orch.is_available() is True
+
+    result = await asyncio.wait_for(
+        orch.research_question(
+            question="berberine nutrient sensing aging longevity clinical trial",
+            context={
+                "type": "compound_evidence",
+                "compound": "berberine",
+                "hallmark": "nutrient_sensing",
+            },
+        ),
+        timeout=120.0,
+    )
+    articles = (result.get("portal_results") or {}).get("pubmed", {}).get("articles") or []
+    assert len(articles) >= 3, f"expected >=3 PubMed articles, got {len(articles)}"
+    for art in articles[:3]:
+        pmid = str(art.get("pmid") or "")
+        assert pmid.isdigit(), f"PMID not numeric: {pmid!r}"
+        assert art.get("title")
+
+
+@pytest.mark.asyncio
+async def test_longevity_evidence_service_berberine_live():
+    # Ensure no OpenRouter key is required for grounded abstract path
+    os.environ.pop("OPENROUTER_API_KEY", None)
+
+    from longivity.services.evidence_service import LongevityEvidenceService
+
+    svc = LongevityEvidenceService()
+    out = await asyncio.wait_for(
+        svc.get_compound_evidence("berberine", "nutrient_sensing"),
+        timeout=120.0,
+    )
+
+    assert out.get("fallback") is False, out
+    papers = out.get("papers") or []
+    assert len(papers) >= 3, f"papers={papers}"
+    for p in papers[:3]:
+        assert str(p.get("pmid", "")).isdigit()
+        assert p.get("title")
+    assert float(out.get("confidence") or 0) > 0
+    assert out.get("evidence_tier") not in (None, "")
+    assert out.get("summary") or out.get("synthesis")
+
+
+_MOCK_ESEARCH = (
+    '{"esearchresult":{"count":"1","retmax":"1","idlist":["39123456"]}}'
+)
+_MOCK_EFETCH = """<?xml version="1.0"?>
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID Version="1">39123456</PMID>
+      <Article>
+        <Journal>
+          <Title>Aging Cell</Title>
+          <JournalIssue>
+            <PubDate><Year>2024</Year></PubDate>
+          </JournalIssue>
+        </Journal>
+        <ArticleTitle>Berberine nutrient sensing and longevity clinical signals</ArticleTitle>
+        <Abstract>
+          <AbstractText>Randomized controlled trial of berberine in aging.</AbstractText>
+        </Abstract>
+        <AuthorList>
+          <Author>
+            <LastName>Lee</LastName>
+            <ForeName>A</ForeName>
+          </Author>
+        </AuthorList>
+        <PublicationTypeList>
+          <PublicationType>Randomized Controlled Trial</PublicationType>
+        </PublicationTypeList>
+      </Article>
+    </MedlineCitation>
+  </PubmedArticle>
+</PubmedArticleSet>
+"""
+
+
+@pytest.mark.asyncio
+async def test_ncbi_429_retries_and_recovers():
+    """First NCBI call returns 429; ncbi_get must retry and recover to papers."""
+    import longivity.research_intelligence._ncbi_http as ncbi_http
+    from longivity.research_intelligence.portals.pubmed_enhanced import EnhancedPubMedPortal
+
+    # Avoid waiting on process-wide throttle between mock calls
+    ncbi_http._LAST_REQUEST_AT = 0.0
+
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        path = request.url.path
+        if calls["n"] == 1:
+            return httpx.Response(
+                429,
+                headers={"Retry-After": "0"},
+                text="Too Many Requests",
+                request=request,
+            )
+        if "esearch" in path:
+            return httpx.Response(200, text=_MOCK_ESEARCH, request=request)
+        if "efetch" in path:
+            return httpx.Response(
+                200,
+                text=_MOCK_EFETCH,
+                headers={"Content-Type": "application/xml"},
+                request=request,
+            )
+        return httpx.Response(404, text="not found", request=request)
+
+    transport = httpx.MockTransport(handler)
+    portal = EnhancedPubMedPortal()
+    portal._client = httpx.AsyncClient(transport=transport, timeout=10.0)
+
+    try:
+        result = await portal.search_with_analysis(
+            "berberine nutrient sensing aging",
+            max_results=5,
+        )
+    finally:
+        await portal.aclose()
+
+    assert calls["n"] >= 2, f"expected retry after 429, calls={calls['n']}"
+    articles = result.get("articles") or []
+    assert len(articles) >= 1, result
+    assert str(articles[0].get("pmid")) == "39123456"
+    assert articles[0].get("title")

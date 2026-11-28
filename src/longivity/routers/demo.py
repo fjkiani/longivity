@@ -15,26 +15,34 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from longivity.db.database import get_db
-from longivity.db.models import Clinic, ClinicUser, Patient
+from longivity.db.models import Clinic, Patient
+from longivity.services.demo_seed import (
+    DEMO_CLINIC_NAME,
+    DEMO_CLINIC_NAME_LEGACY,
+    DEMO_EMAIL,
+    DEMO_MRN_PREFIX,
+    DEMO_PASSWORD,
+    seed_demo_data,
+)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/demo", tags=["demo"])
 
-DEMO_EMAIL = "demo@longivity.ai"
-DEMO_CLINIC_NAME = "Longivity Demo Clinic"
-DEMO_MRN_PREFIX = "DEMO-"
 DEMO_RESET_KEY = os.getenv("DEMO_RESET_KEY", "longivity-demo-reset-2026")
 
 
 @router.get("/status")
 async def demo_status(db: AsyncSession = Depends(get_db)):
-    """
-    Public endpoint — returns demo environment status.
-    Used by the /demo-login page to show what's available.
-    """
-    result = await db.execute(select(Clinic).where(Clinic.name == DEMO_CLINIC_NAME))
+    """Public endpoint — returns demo environment status."""
+    result = await db.execute(
+        select(Clinic).where(
+            Clinic.name.in_([DEMO_CLINIC_NAME, DEMO_CLINIC_NAME_LEGACY])
+        )
+    )
     clinic = result.scalar_one_or_none()
+    if clinic and clinic.name != DEMO_CLINIC_NAME:
+        clinic.name = DEMO_CLINIC_NAME
 
     if not clinic:
         return {
@@ -44,7 +52,6 @@ async def demo_status(db: AsyncSession = Depends(get_db)):
             "patients": [],
         }
 
-    # Count demo patients
     result = await db.execute(
         select(Patient).where(
             Patient.clinic_id == clinic.id,
@@ -54,7 +61,7 @@ async def demo_status(db: AsyncSession = Depends(get_db)):
     patients = result.scalars().all()
 
     patient_summaries = []
-    for p in sorted(patients, key=lambda x: x.mrn):
+    for p in sorted(patients, key=lambda x: x.mrn or ""):
         patient_summaries.append({
             "mrn": p.mrn,
             "name": f"{p.first_name} {p.last_name}",
@@ -65,10 +72,10 @@ async def demo_status(db: AsyncSession = Depends(get_db)):
 
     return {
         "seeded": True,
-        "seeded_at": clinic.created_at.isoformat() if hasattr(clinic, "created_at") and clinic.created_at else None,
+        "seeded_at": clinic.created_at.isoformat() if getattr(clinic, "created_at", None) else None,
         "credentials": {
             "email": DEMO_EMAIL,
-            "password": "DemoPass2026!",
+            "password": DEMO_PASSWORD,
             "note": "Research Use Only — synthetic data derived from published reference distributions",
         },
         "clinic": DEMO_CLINIC_NAME,
@@ -90,50 +97,31 @@ async def demo_reset(
     x_demo_reset_key: str = Header(None, alias="X-Demo-Reset-Key"),
     db: AsyncSession = Depends(get_db),
 ):
-    """
-    Reset demo environment — wipes and re-seeds all demo patients.
-    Requires X-Demo-Reset-Key header.
-    """
+    """Reset demo environment — in-process wipe + re-seed."""
     if x_demo_reset_key != DEMO_RESET_KEY:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing X-Demo-Reset-Key header",
         )
 
-    # Trigger async seed with reset=True
     try:
-        import subprocess
-        import sys
-
-        result = subprocess.run(
-            [sys.executable, "scripts/seed_demo.py", "--reset"],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if result.returncode != 0:
-            logger.error(f"Demo reset failed: {result.stderr}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Seed script failed: {result.stderr[:500]}",
-            )
-
+        result = await seed_demo_data(reset=True, db=db, compute_intelligence=False)
         return {
             "success": True,
             "message": "Demo environment reset successfully",
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "stdout": result.stdout[-1000:] if result.stdout else "",
+            "patient_count": result.get("patient_count"),
+            "email": result.get("email"),
         }
-    except subprocess.TimeoutExpired:
+    except Exception as e:
+        logger.exception("Demo reset failed")
         raise HTTPException(
-            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail="Seed script timed out after 120s",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Demo reset failed: {e}",
         )
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
-
-def _calc_age(dob) -> int | None:
+def _calc_age(dob):
     if not dob:
         return None
     try:
@@ -147,9 +135,7 @@ def _calc_age(dob) -> int | None:
 
 
 def _extract_condition(notes: str | None) -> str:
-    """Extract the first sentence of notes as the condition headline."""
     if not notes:
         return "Unknown"
-    # Notes format: "Condition description. More details."
     first = notes.split(".")[0].strip()
     return first[:80] if first else "Unknown"

@@ -13,10 +13,6 @@ NOTE: The actual APIs differ from the template:
 """
 from __future__ import annotations
 
-import sys
-import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "longivity", "src"))
-
 import pytest
 import asyncio
 from datetime import datetime, timezone, timedelta

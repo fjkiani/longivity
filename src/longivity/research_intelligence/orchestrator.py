@@ -50,47 +50,32 @@ class ResearchIntelligenceOrchestrator:
         except Exception as e:
             logger.warning(f"EnhancedPubMedPortal not available: {e}")
             self.pubmed = None
-        
-        try:
-            from .portals.project_data_sphere import ProjectDataSpherePortal
-            self.project_data_sphere = ProjectDataSpherePortal()
-        except Exception as e:
-            logger.warning(f"ProjectDataSpherePortal not available: {e}")
-            self.project_data_sphere = None
-        
-        try:
-            from .portals.gdc_portal import GDCPortal
-            self.gdc = GDCPortal()
-        except Exception as e:
-            logger.warning(f"GDCPortal not available: {e}")
-            self.gdc = None
-        
+
+        # Oncology-only portals intentionally not loaded in the longevity clinic app.
+        self.project_data_sphere = None
+        self.gdc = None
+
         # Parsers
         try:
             self.pubmed_parser = DeepPubMedParser()
         except Exception as e:
             logger.warning(f"DeepPubMedParser not available: {e}")
             self.pubmed_parser = None
-        
-        try:
-            from .parsers.pharmacogenomics_parser import PharmacogenomicsParser
-            self.pharmacogenomics_parser = PharmacogenomicsParser()
-        except Exception as e:
-            logger.warning(f"PharmacogenomicsParser not available: {e}")
-            self.pharmacogenomics_parser = None
-        
+
+        # Oncology pharmacogenomics parser not required for longevity RI.
+        self.pharmacogenomics_parser = None
+
         # LLM Services (always available - has fallbacks)
         self.question_formulator = ResearchQuestionFormulator()
         self.synthesis_engine = ResearchSynthesisEngine()
-        
+
         # MOAT
         self.moat_integrator = MOATIntegrator()
-    
+
     def is_available(self) -> bool:
-        """Check if orchestrator has minimum required components."""
-        # Need at least one portal or parser, or LLM services (which have fallbacks)
-        return self.pubmed is not None or self.pubmed_parser is not None or True  # LLM services always available
-    
+        """True only when the live PubMed portal initialized successfully."""
+        return bool(self.pubmed is not None)
+
     async def research_question(
         self,
         question: str,
@@ -98,10 +83,10 @@ class ResearchIntelligenceOrchestrator:
     ) -> Dict[str, Any]:
         """
         Full research pipeline for a question.
-        
+
         Args:
-            question: Natural language question (e.g., "How do purple potatoes help with ovarian cancer?")
-            context: Patient context (disease, treatment_line, biomarkers)
+            question: Natural language longevity/clinical literature question
+            context: Patient context (hallmark, compound, biomarkers, demographics)
         
         Returns:
         {
@@ -540,45 +525,46 @@ class ResearchIntelligenceOrchestrator:
             portal_results["pubmed"] = {"articles": [], "error": "PubMed portal not available"}
         else:
             pubmed_queries = research_plan.get("portal_queries", {}).get("pubmed", [])
-        
-        if not pubmed_queries:
-            # Fallback: use primary question
-            primary_question = research_plan.get("primary_question", "")
-            entities = research_plan.get("entities", {})
-            compound = entities.get("compound", "")
-            disease = entities.get("disease", "")
-            
-            if compound and disease:
-                query = f"{compound} AND {disease}"
-            else:
-                query = primary_question
-            
-            pubmed_queries = [query]
-        
-        # Query PubMed with analysis
-        try:
-            query = pubmed_queries[0] if pubmed_queries else ""
-            if not query:
-                logger.warning("No PubMed query available, using fallback")
-                portal_results["pubmed"] = {"articles": [], "error": "No query available"}
-            else:
-                pubmed_results = await self.pubmed.search_with_analysis(
-                    query=query,
-                    max_results=1000,
-                    analyze_keywords=True,
-                    include_trends=True
-                )
-                
-                top_keywords = self.pubmed.get_top_keywords(pubmed_results, top_n=20)
-                
-                portal_results["pubmed"] = pubmed_results
-                portal_results["keyword_analysis"] = pubmed_results.get("keyword_analysis", {})
-                portal_results["top_keywords"] = top_keywords
-        except Exception as e:
-            logger.error(f"PubMed query failed: {e}", exc_info=True)
-            portal_results["pubmed"] = {"articles": [], "error": str(e)}
-        
-        # [2] Query Project Data Sphere
+
+            if not pubmed_queries:
+                # Fallback: use primary question / entities
+                primary_question = research_plan.get("primary_question", "")
+                entities = research_plan.get("entities", {})
+                compound = entities.get("compound", "")
+                disease = entities.get("disease", "")
+                hallmark = entities.get("hallmark", "") or (research_plan.get("context") or {}).get("hallmark", "")
+
+                if compound and (disease or hallmark):
+                    query = f"{compound} AND {(disease or hallmark)}"
+                else:
+                    query = primary_question
+
+                pubmed_queries = [query]
+
+            # Query PubMed with analysis
+            try:
+                query = pubmed_queries[0] if pubmed_queries else ""
+                if not query:
+                    logger.warning("No PubMed query available, using fallback")
+                    portal_results["pubmed"] = {"articles": [], "error": "No query available"}
+                else:
+                    pubmed_results = await self.pubmed.search_with_analysis(
+                        query=query,
+                        max_results=20,
+                        analyze_keywords=True,
+                        include_trends=True,
+                    )
+
+                    top_keywords = self.pubmed.get_top_keywords(pubmed_results, top_n=20)
+
+                    portal_results["pubmed"] = pubmed_results
+                    portal_results["keyword_analysis"] = pubmed_results.get("keyword_analysis", {})
+                    portal_results["top_keywords"] = top_keywords
+            except Exception as e:
+                logger.error(f"PubMed query failed: {e}", exc_info=True)
+                portal_results["pubmed"] = {"articles": [], "error": str(e)}
+
+        # [2] Query Project Data Sphere (optional; longevity clinic leaves this None)
         if self.project_data_sphere:
             try:
                 entities = research_plan.get("entities", {})

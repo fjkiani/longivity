@@ -24,8 +24,12 @@ import urllib.request
 import urllib.parse
 import urllib.error
 from datetime import datetime
+from pathlib import Path
 
-sys.path.insert(0, "/workspace/longivity/src")
+_ROOT = Path(__file__).resolve().parents[2]
+_SRC = _ROOT / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
 
 from longivity.services.mr_evidence_registry import (
     MR_EVIDENCE,
@@ -267,7 +271,7 @@ def run_audit() -> bool:
         "geroprotectors_results": gero_results,
         "overall_pass": overall,
     }
-    out_path = "/workspace/longivity/tests/eval/compound_audit_results.json"
+    out_path = str(Path(__file__).resolve().parent / "compound_audit_results.json")
     with open(out_path, "w") as f:
         json.dump(out, f, indent=2)
     print(f"Saved: {out_path}")

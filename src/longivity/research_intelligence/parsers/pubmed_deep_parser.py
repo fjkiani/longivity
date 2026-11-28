@@ -1,183 +1,192 @@
 """
-Deep PubMed Parser using pubmed_parser framework.
+Deep PubMed Parser using stdlib xml.etree.ElementTree + httpx.
 
-Provides:
-- Full-text article parsing (not just abstracts)
-- Citation/reference extraction
-- Table and figure extraction
-- Paragraph parsing with citation context
+Fetches MEDLINE XML via NCBI efetch (no pubmed_parser / lxml dependency).
 """
 
-import os
-import sys
-import asyncio
-from pathlib import Path
-from typing import Dict, List, Optional, Any
+from __future__ import annotations
+
 import logging
+import os
+import xml.etree.ElementTree as ET
+from typing import Any, Dict, List, Optional
+
+import httpx
+
+from longivity.research_intelligence._ncbi_http import ncbi_get
 
 logger = logging.getLogger(__name__)
 
-# Vendored at backend/vendor/pubmed_parser_master/
-_backend_root = Path(__file__).resolve().parent.parent.parent.parent
-_pubmed_parser_master = _backend_root / "vendor" / "pubmed_parser_master"
-if str(_pubmed_parser_master) not in sys.path:
-    sys.path.insert(0, str(_pubmed_parser_master))
-
-try:
-    # Import modules directly to bypass version check in __init__.py
-    from pubmed_parser.pubmed_oa_parser import (
-        parse_pubmed_xml,
-        parse_pubmed_references,
-        parse_pubmed_paragraph,
-        parse_pubmed_table,
-        parse_pubmed_caption
-    )
-    from pubmed_parser.medline_parser import parse_medline_xml
-    from pubmed_parser.pubmed_web_parser import parse_xml_web
-    PARSER_AVAILABLE = True
-except ImportError as e:
-    logger.warning(f"pubmed_parser not available: {e}")
-    PARSER_AVAILABLE = False
+EUTILS_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+DEFAULT_EMAIL = "ruo-research@longevity.app"
 
 
 class DeepPubMedParser:
-    """
-    Deep parsing of PubMed papers using pubmed_parser.
-    
-    Advantages:
-    - Parse full-text PubMed OA XML (not just abstracts!)
-    - Extract citations/references
-    - Extract tables, figures, captions
-    - Parse paragraphs with citation context
-    """
-    
-    def __init__(self):
-        if not PARSER_AVAILABLE:
-            raise RuntimeError("pubmed_parser not importable; check backend/vendor/pubmed_parser_master and dependencies (lxml, Unidecode).")
-    
+    """Parse PubMed / PMC records via E-utilities XML (stdlib ElementTree)."""
+
+    def __init__(self, email: Optional[str] = None, api_key: Optional[str] = None):
+        self.email = email or os.getenv("NCBI_USER_EMAIL", DEFAULT_EMAIL) or DEFAULT_EMAIL
+        self.api_key = api_key or os.getenv("NCBI_USER_API_KEY") or None
+        self._client: Optional[httpx.AsyncClient] = None
+
+    @property
+    def _has_api_key(self) -> bool:
+        return bool(self.api_key)
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(timeout=45.0)
+        return self._client
+
+    def _params(self) -> Dict[str, str]:
+        params = {"email": self.email, "tool": "longivity_ruo_parser"}
+        if self.api_key:
+            params["api_key"] = self.api_key
+        return params
+
+    def _parse_article_xml(self, xml_text: str) -> Dict[str, Any]:
+        try:
+            root = ET.fromstring(xml_text)
+        except ET.ParseError as e:
+            logger.warning("Deep parser XML failed: %s", e)
+            return {}
+
+        article_el = root.find(".//PubmedArticle")
+        if article_el is None:
+            article_el = root
+
+        medline = article_el.find("MedlineCitation")
+        article = medline.find("Article") if medline is not None else article_el.find(".//Article")
+        if article is None:
+            return {}
+
+        pmid = ""
+        if medline is not None:
+            pmid = (medline.findtext("PMID") or "").strip()
+        if not pmid:
+            pmid = (article_el.findtext(".//PMID") or "").strip()
+
+        title_el = article.find("ArticleTitle")
+        title = "".join(title_el.itertext()).strip() if title_el is not None else ""
+
+        abstract_parts: List[str] = []
+        abstract_el = article.find("Abstract")
+        if abstract_el is not None:
+            for abs_text in abstract_el.findall("AbstractText"):
+                text = "".join(abs_text.itertext()).strip()
+                if text:
+                    abstract_parts.append(text)
+        abstract = "\n".join(abstract_parts)
+
+        pmc = ""
+        for aid in article_el.findall(".//ArticleId"):
+            if (aid.attrib.get("IdType") or "").lower() == "pmc":
+                val = (aid.text or "").strip()
+                pmc = val if val.upper().startswith("PMC") else f"PMC{val}"
+
+        return {
+            "pmid": pmid,
+            "pmc": pmc,
+            "title": title,
+            "abstract": abstract,
+            "full_text": abstract,
+            "paragraphs": [{"text": abstract, "section": "Abstract", "reference_ids": []}] if abstract else [],
+            "tables": [],
+            "figures": [],
+            "citations": [],
+        }
+
     async def parse_full_text_from_pmc(
         self,
         pmc_id: str,
-        download_if_needed: bool = True
+        download_if_needed: bool = True,
     ) -> Dict[str, Any]:
         """
-        Parse full-text article from PubMed Central.
-        
-        Args:
-            pmc_id: PMC ID (e.g., "PMC1234567" or "1234567")
-            download_if_needed: Download XML if not cached (not implemented yet)
-        
-        Returns:
-        {
-            "pmid": str,
-            "pmc": str,
-            "title": str,
-            "abstract": str,
-            "full_text": str,
-            "paragraphs": [
-                {
-                    "text": "...",
-                    "section": "Methods",
-                    "reference_ids": ["ref1", "ref2"]
-                }
-            ],
-            "tables": [...],
-            "figures": [...],
-            "citations": [...]
-        }
+        Fetch PMC / PubMed record and return abstract-level structured content.
+        Full OA XML via FTP is not required — E-utilities MEDLINE is sufficient.
         """
-        # Clean PMC ID
         pmc_id = pmc_id.replace("PMC", "").strip()
-        
-        # For now, use web parsing (full XML download requires PMC FTP access)
-        # This still gives us more than abstracts!
-        loop = asyncio.get_event_loop()
-        parsed = await loop.run_in_executor(
-            None,
-            lambda: parse_xml_web(pmc_id, save_xml=False)
-        )
-        
-        if not parsed:
-            return {}
-        
-        return {
-            **parsed,
-            "full_text": parsed.get("abstract", ""),  # Web parser gives abstract, not full text
-            "paragraphs": [],  # Would need XML file for paragraph parsing
-            "tables": [],
-            "citations": []
+        client = await self._get_client()
+
+        params = {
+            **self._params(),
+            "db": "pmc",
+            "id": pmc_id,
+            "retmode": "xml",
         }
-    
-    async def parse_medline_batch(
-        self,
-        pmids: List[str]
-    ) -> List[Dict[str, Any]]:
-        """
-        Parse multiple MEDLINE records efficiently.
-        
-        Uses E-utils web API for batch parsing.
-        """
-        results = []
-        
-        # Parse in batches of 10 (to avoid rate limits)
+        try:
+            resp = await ncbi_get(
+                client,
+                f"{EUTILS_BASE}/efetch.fcgi",
+                params,
+                has_api_key=self._has_api_key,
+            )
+            root = ET.fromstring(resp.text)
+            pmid = ""
+            for aid in root.findall(".//{*}article-id"):
+                if aid.attrib.get("pub-id-type") == "pmid" and aid.text:
+                    pmid = aid.text.strip()
+                    break
+            if not pmid:
+                search = await ncbi_get(
+                    client,
+                    f"{EUTILS_BASE}/esearch.fcgi",
+                    {
+                        **self._params(),
+                        "db": "pubmed",
+                        "term": f"{pmc_id}[pmc]",
+                        "retmode": "json",
+                        "retmax": "1",
+                    },
+                    has_api_key=self._has_api_key,
+                )
+                ids = search.json().get("esearchresult", {}).get("idlist", [])
+                pmid = ids[0] if ids else ""
+            if not pmid:
+                return {}
+            batch = await self.parse_medline_batch([pmid])
+            return batch[0] if batch else {}
+        except Exception as e:
+            logger.warning("parse_full_text_from_pmc(%s) failed: %s", pmc_id, e)
+            return {}
+
+    async def parse_medline_batch(self, pmids: List[str]) -> List[Dict[str, Any]]:
+        """Parse multiple MEDLINE records via efetch (batched)."""
+        results: List[Dict[str, Any]] = []
         batch_size = 10
-        loop = asyncio.get_event_loop()
-        
+        client = await self._get_client()
+
         for i in range(0, len(pmids), batch_size):
-            batch = pmids[i:i+batch_size]
-            
-            # Parse each in executor
-            batch_results = await asyncio.gather(*[
-                loop.run_in_executor(None, lambda pmid=pmid: parse_xml_web(pmid, save_xml=False))
-                for pmid in batch
-            ], return_exceptions=True)
-            
-            for result in batch_results:
-                if isinstance(result, dict) and result:
-                    results.append(result)
-                elif isinstance(result, Exception):
-                    logger.warning(f"Failed to parse PMID: {result}")
-        
+            batch = [str(p).strip() for p in pmids[i : i + batch_size] if str(p).strip()]
+            if not batch:
+                continue
+            try:
+                resp = await ncbi_get(
+                    client,
+                    f"{EUTILS_BASE}/efetch.fcgi",
+                    {
+                        **self._params(),
+                        "db": "pubmed",
+                        "id": ",".join(batch),
+                        "retmode": "xml",
+                        "rettype": "abstract",
+                    },
+                    has_api_key=self._has_api_key,
+                )
+                root = ET.fromstring(resp.text)
+                for article_el in root.findall(".//PubmedArticle"):
+                    mini = ET.Element("PubmedArticleSet")
+                    mini.append(article_el)
+                    parsed = self._parse_article_xml(ET.tostring(mini, encoding="unicode"))
+                    if parsed:
+                        results.append(parsed)
+            except Exception as e:
+                logger.warning("parse_medline_batch failed for %s: %s", batch, e)
         return results
-    
+
     def parse_xml_file(self, xml_path: str) -> Dict[str, Any]:
-        """
-        Parse PubMed OA XML file (if you have the XML file).
-        
-        This gives full-text parsing capabilities.
-        """
+        """Parse a local PubMed XML file with ElementTree."""
         if not os.path.exists(xml_path):
             raise FileNotFoundError(f"XML file not found: {xml_path}")
-        
-        # Parse XML
-        parsed = parse_pubmed_xml(xml_path)
-        
-        # Extract additional data
-        paragraphs = parse_pubmed_paragraph(xml_path, all_paragraph=True)
-        tables = parse_pubmed_table(xml_path, return_xml=False)
-        citations = parse_pubmed_references(xml_path)
-        
-        return {
-            **parsed,
-            "paragraphs": paragraphs,
-            "tables": tables,
-            "citations": citations,
-            "full_text": self._combine_paragraphs(paragraphs)
-        }
-    
-    def _combine_paragraphs(self, paragraphs: List[Dict]) -> str:
-        """Combine paragraphs into full text."""
-        return "\n\n".join([
-            f"{p.get('section', 'Unknown')}: {p.get('text', '')}"
-            for p in paragraphs
-        ])
-
-
-
-
-
-
-
-
-
-
+        with open(xml_path, "r", encoding="utf-8") as f:
+            return self._parse_article_xml(f.read())

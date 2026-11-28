@@ -4,7 +4,7 @@
  * Called after POST /api/v1/auth/register + POST /api/v1/onboarding/start.
  * URL: /onboarding?id={onboarding_id}
  */
-import { useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { onboardingApi, OnboardingStatus } from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
@@ -24,6 +24,14 @@ const DEMO_PATIENTS = [
 ];
 
 export default function OnboardingPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-gray-400">Loading onboarding…</div>}>
+      <OnboardingWizard />
+    </Suspense>
+  );
+}
+
+function OnboardingWizard() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const onboardingId = searchParams.get("id");
@@ -122,7 +130,7 @@ export default function OnboardingPage() {
           {step === 0 && (
             <div className="text-center">
               <div className="text-5xl mb-4">👋</div>
-              <h1 className="text-2xl font-black text-gray-900 mb-3">Welcome to Longivity</h1>
+              <h1 className="text-2xl font-black text-gray-900 mb-3">Welcome to Longevity</h1>
               <p className="text-gray-600 mb-8 leading-relaxed">
                 We'll seed your clinic with 3 demo patients — a T2D archetype, a CVD archetype,
                 and a centenarian — so you can explore the full platform immediately.
@@ -239,7 +247,7 @@ export default function OnboardingPage() {
               <div className="text-5xl mb-4">✅</div>
               <h2 className="text-xl font-black text-gray-900 mb-3">You're ready</h2>
               <p className="text-gray-600 mb-8 leading-relaxed">
-                Your clinic is set up. Complete these 4 steps to get the most out of Longivity.
+                Your clinic is set up. Complete these 4 steps to get the most out of Longevity.
               </p>
 
               <div className="space-y-3 mb-8 text-left">

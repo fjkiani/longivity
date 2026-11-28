@@ -1,15 +1,4 @@
-
-# ── Production CORS lockdown ──────────────────────────────────────────────────
-import os as _os
-_env = _os.getenv("ENV", "development")
-_origins = _os.getenv("ALLOWED_ORIGINS", "")
-if _env == "production" and "*" in _origins:
-    raise RuntimeError(
-        "CORS wildcard '*' is not allowed in production. "
-        "Set ALLOWED_ORIGINS to specific origins in your environment."
-    )
-
-"""Longivity FastAPI application — full patient platform."""
+"""Longevity FastAPI application — full patient platform."""
 from __future__ import annotations
 
 import asyncio
@@ -17,9 +6,8 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from .api import router as longevity_router
@@ -37,6 +25,15 @@ from .routers.nutrition import router as nutrition_router
 from .research_intelligence.router import router as ri_router
 from .routers.benchmark import router as benchmark_router
 from .routers.onboarding import router as onboarding_router
+
+# ── Production CORS lockdown ──────────────────────────────────────────────────
+_env = os.getenv("ENV", "development")
+_origins_check = os.getenv("ALLOWED_ORIGINS", "")
+if _env == "production" and "*" in _origins_check:
+    raise RuntimeError(
+        "CORS wildcard '*' is not allowed in production. "
+        "Set ALLOWED_ORIGINS to specific origins in your environment."
+    )
 
 # ── Structured logging ────────────────────────────────────────────────────────
 import structlog
@@ -64,22 +61,18 @@ limiter = Limiter(key_func=get_remote_address, default_limits=[_RATE_LIMIT_DEFAU
 
 logger = logging.getLogger("longivity.keepalive")
 
-# ── Keep-alive ────────────────────────────────────────────────────────────────
-# Render free tier spins down after 15 min idle. This background task pings
-# the backend's own healthz endpoint every 10 minutes to prevent cold starts.
-# Uses only stdlib (urllib) — no extra dependencies.
 _KEEPALIVE_URL = os.getenv(
     "KEEPALIVE_URL",
     "https://longivity-backend.onrender.com/api/v1/longevity/healthz",
 )
-_KEEPALIVE_INTERVAL = int(os.getenv("KEEPALIVE_INTERVAL_SECONDS", "600"))  # 10 min
+_KEEPALIVE_INTERVAL = int(os.getenv("KEEPALIVE_INTERVAL_SECONDS", "600"))
 
 
 async def _keepalive_loop() -> None:
     """Ping own healthz endpoint every KEEPALIVE_INTERVAL_SECONDS."""
-    import urllib.request  # stdlib — always available
+    import urllib.request
 
-    await asyncio.sleep(30)  # wait for startup to settle
+    await asyncio.sleep(30)
     while True:
         try:
             with urllib.request.urlopen(_KEEPALIVE_URL, timeout=20) as resp:
@@ -92,8 +85,7 @@ async def _keepalive_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Create DB tables on startup, then start keep-alive background task."""
-    # Start keep-alive pinger only in production (RENDER env var set by Render platform)
+    """Create DB tables on startup, auto-seed demo, then keep-alive."""
     task: asyncio.Task | None = None
     if os.getenv("RENDER") or os.getenv("KEEPALIVE_URL"):
         task = asyncio.create_task(_keepalive_loop())
@@ -105,10 +97,23 @@ async def lifespan(app: FastAPI):
 
     try:
         from .db.database import lifespan_db
+
         async with lifespan_db():
+            try:
+                from .services.demo_seed import maybe_auto_seed_demo
+
+                seeded = await maybe_auto_seed_demo()
+                if seeded:
+                    logger.info(
+                        "AUTO_SEED_DEMO complete: patients=%s email=%s",
+                        seeded.get("patient_count"),
+                        seeded.get("email"),
+                    )
+            except Exception as seed_err:
+                logger.warning("AUTO_SEED_DEMO failed (non-fatal): %s", seed_err)
             yield
     except Exception as e:
-        logging.warning(f"DB startup warning (non-fatal in no-DB mode): {e}")
+        logging.warning("DB startup warning (non-fatal in no-DB mode): %s", e)
         yield
     finally:
         if task:
@@ -116,7 +121,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Longivity — Longevity Patient Platform",
+    title="Longevity — Longevity Patient Platform",
     version="0.5.0",
     description=(
         "End-to-end longevity clinic platform with research intelligence. "
@@ -127,13 +132,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Wire rate limiter
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 _slog.info("rate_limiter_configured", default_limit=_RATE_LIMIT_DEFAULT)
 
-# ── CORS ──────────────────────────────────────────────────────────────────────
-# Read comma-separated origins from env var; fall back to localhost for dev.
 _origins_env = os.getenv("ALLOWED_ORIGINS", "")
 _origins: list[str] = (
     [o.strip() for o in _origins_env.split(",") if o.strip()]
@@ -141,18 +143,29 @@ _origins: list[str] = (
     else [
         "http://localhost:3000",
         "http://localhost:3001",
+        "https://longivity.vercel.app",
+        "https://longivity-1ipt.vercel.app",
+        "https://longivity-fjkianis-projects.vercel.app",
+        "https://alpha-longevity.vercel.app",
     ]
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+_cors_kwargs: dict = {
+    "allow_origins": _origins,
+    "allow_credentials": True,
+    "allow_methods": ["*"],
+    "allow_headers": ["*"],
+}
+_origin_regex = os.getenv(
+    "ALLOWED_ORIGIN_REGEX",
+    r"^https://(alpha-longevity|longivity)(-[a-z0-9-]+)?\.vercel\.app$",
 )
+# Preview CORS regex for non-production, or whenever explicitly configured
+if _env != "production" or os.getenv("ALLOWED_ORIGIN_REGEX"):
+    _cors_kwargs["allow_origin_regex"] = _origin_regex
 
-# ── Routers ───────────────────────────────────────────────────────────────────
+app.add_middleware(CORSMiddleware, **_cors_kwargs)
+
 app.include_router(longevity_router)
 app.include_router(auth_router)
 app.include_router(patients_router)
@@ -173,7 +186,7 @@ app.include_router(onboarding_router)
 @app.get("/", tags=["root"])
 async def root():
     return {
-        "service": "Longivity Patient Platform",
+        "service": "Longevity Patient Platform",
         "version": "0.5.0",
         "docs": "/docs",
         "redoc": "/redoc",
@@ -236,24 +249,20 @@ async def root():
         },
     }
 
+
 @app.get("/api/v1/longevity/healthz/db", tags=["health"])
 async def healthz_db():
-    """
-    Database connectivity health check.
-    Returns {db: ok, latency_ms: N} on success, {db: error, detail: ...} on failure.
-    Used by Render health checks and monitoring.
-    """
+    """Database connectivity health check."""
     import time
+
     try:
-        import asyncpg
-        db_url = os.getenv("DATABASE_URL", "")
-        if not db_url:
-            return {"db": "skipped", "detail": "DATABASE_URL not set"}
+        from sqlalchemy import text
+        from .db import database as dbmod
+
         t0 = time.monotonic()
-        conn = await asyncpg.connect(db_url)
-        await conn.fetchval("SELECT 1")
-        await conn.close()
+        async with dbmod.engine.begin() as conn:
+            await conn.execute(text("SELECT 1"))
         latency_ms = round((time.monotonic() - t0) * 1000, 1)
-        return {"db": "ok", "latency_ms": latency_ms}
+        return {"db": "ok", "latency_ms": latency_ms, "url_scheme": dbmod.DATABASE_URL.split(":")[0]}
     except Exception as e:
         return {"db": "error", "detail": str(e)}

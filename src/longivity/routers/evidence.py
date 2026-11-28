@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from longivity.db.database import get_db
 from longivity.db.models import BiomarkerPanel, Patient, PanelValue
-from longivity.core.auth import get_current_user
+from longivity.core.deps import get_current_user
 from longivity.services.evidence_service import get_evidence_service
 
 logger = logging.getLogger(__name__)
@@ -203,18 +203,24 @@ async def research_passthrough(
 
     try:
         import asyncio
-        result = await asyncio.wait_for(
-            orchestrator.research(
-                query=request.query,
+        from longivity.services.evidence_service import _map_research_question_result
+
+        raw = await asyncio.wait_for(
+            orchestrator.research_question(
+                question=request.query,
                 context=request.context or {},
             ),
-            timeout=45.0,
+            timeout=120.0,
         )
-        return result if isinstance(result, dict) else {"synthesis": str(result)}
+        mapped = _map_research_question_result(raw if isinstance(raw, dict) else {})
+        mapped["query"] = request.query
+        if request.max_papers and mapped.get("papers"):
+            mapped["papers"] = mapped["papers"][: request.max_papers]
+        return mapped
     except asyncio.TimeoutError:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail="Research query timed out after 45s",
+            detail="Research query timed out after 120s",
         )
     except Exception as e:
         logger.error(f"Research passthrough error: {e}")

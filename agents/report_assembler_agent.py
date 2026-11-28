@@ -254,6 +254,10 @@ def report_assembler_agent(state: PatientState) -> PatientState:
             # Compounds
             "compound_recommendations": state.get("compound_result") or [],
 
+            # N-of-1 protocol (from nof1_agent)
+            "nof1_protocol": state.get("nof1_protocol"),
+            "nof1_status": state.get("nof1_status"),
+
             # Longitudinal
             "longitudinal_delta": state.get("longitudinal_delta"),
 

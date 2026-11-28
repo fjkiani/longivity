@@ -7,22 +7,44 @@ name = "longivity"
 version = "0.5.0"
 description = "Longivity — End-to-end longevity patient platform with research intelligence (PhenoAge + hallmarks + patient management + PDF lab import + agent test ordering) (RUO)"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "Proprietary" }
 authors = [{ name = "CrisPRO" }]
-dependencies = []
+dependencies = [
+  "fastapi>=0.104.0",
+  "uvicorn[standard]>=0.24.0",
+  "pydantic>=2.0.0",
+  "sqlalchemy[asyncio]>=2.0.0",
+  "asyncpg>=0.29.0",
+  "aiosqlite>=0.20.0",
+  "alembic>=1.13.0",
+  "python-jose[cryptography]>=3.3.0",
+  "pdfplumber>=0.11.0",
+  "python-multipart>=0.0.9",
+  "aiofiles>=23.0.0",
+  "psycopg2-binary>=2.9.0",
+  "httpx>=0.27.0",
+  "langgraph>=0.2.0",
+  "langchain-core>=0.3.0",
+  "bcrypt>=4.0.0",
+  "openai>=1.0.0",
+  "slowapi>=0.1.9",
+  "structlog>=24.0.0",
+  "email-validator>=2.0.0",
+]
 
 [project.optional-dependencies]
 dev = [
   "pytest>=7.0.0",
   "pytest-asyncio>=0.23.0",
+  "numpy>=1.24.0",
+  "scipy>=1.10.0",
 ]
 
 [project.urls]
 Repository = "https://github.com/fjkiani/longivity"
 
 [tool.setuptools]
-# src/ contains the longivity package; repo root contains the agents/ package
 package-dir = { "" = "src", "longivity.agents" = "agents" }
 
 [tool.setuptools.packages.find]
@@ -36,5 +58,4 @@ longivity = [
 ]
 
 [tool.pytest.ini_options]
-# Allow agents/ to be importable during tests by adding repo root to sys.path
-pythonpath = ["."]
+pythonpath = ["src", "."]

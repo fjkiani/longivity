@@ -2,7 +2,7 @@ name: Test Render Build Commands
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/**]
   workflow_dispatch:
 
 jobs:
@@ -15,11 +15,15 @@ jobs:
           python-version: "3.11"
       - name: Test backend build command
         run: |
-          pip install -e .
-          echo "pip install -e .: SUCCESS"
+          pip install -r requirements-app.txt
+          pip install -e ".[dev]" httpx numpy scipy
+          echo "pip install: SUCCESS"
       - name: Test backend start command (import check)
         run: |
-          python -c "import longivity.app; print('Import longivity.app: SUCCESS')"
+          python -c "from longivity.app import app; print('Import longivity.app: SUCCESS', app.title)"
+      - name: Run pytest
+        run: |
+          python -m pytest tests/ -q --tb=line
 
   test-frontend-build:
     runs-on: ubuntu-latest
@@ -28,9 +32,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Test frontend build command
         working-directory: web
         run: |
-          npm install
+          npm ci
           npm run build
           echo "npm run build: SUCCESS"
