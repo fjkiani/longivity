@@ -14,7 +14,7 @@ from .llm_provider.llm_abstract import get_llm_provider, LLMProvider, LLMRespons
 logger = logging.getLogger(__name__)
 
 # Lazy availability — avoid import-time provider probes.
-LLM_AVAILABLE: bool | None = None
+LLM_AVAILABLE: Optional[bool] = None
 
 
 def _resolve_llm_available() -> bool:
