@@ -7,46 +7,73 @@ import math
 from typing import Any, Dict, Optional
 
 # PCE coefficients — Table A in Goff et al. 2014 (PMID 24222018)
-# Format: (ln_age, ln_total_chol, ln_age_x_total_chol, ln_hdl, ln_age_x_hdl,
-#          ln_treated_sbp, ln_age_x_treated_sbp, ln_untreated_sbp, ln_age_x_untreated_sbp,
-#          smoker, ln_age_x_smoker, diabetes, mean_coef_sum, baseline_survival)
+# White Female includes ln_age_squared; other cohorts omit it (coef absent → skipped).
 
 PCE_COEFFICIENTS = {
     ("F", "white"): {
-        "ln_age": -7.990, "ln_total_chol": 4.475, "ln_age_x_total_chol": -0.914,
-        "ln_hdl": -7.275, "ln_age_x_hdl": 1.795,
-        "ln_treated_sbp": 4.884, "ln_age_x_treated_sbp": -1.665,
-        "ln_untreated_sbp": 2.019, "ln_age_x_untreated_sbp": 0.0,
-        "smoker": 7.574, "ln_age_x_smoker": -1.665,
+        "ln_age": -29.799,
+        "ln_age_squared": 4.884,
+        "ln_total_chol": 13.540,
+        "ln_age_x_total_chol": -3.114,
+        "ln_hdl": -13.578,
+        "ln_age_x_hdl": 3.149,
+        "ln_treated_sbp": 2.019,
+        "ln_age_x_treated_sbp": 0.0,
+        "ln_untreated_sbp": 1.957,
+        "ln_age_x_untreated_sbp": 0.0,
+        "smoker": 7.574,
+        "ln_age_x_smoker": -1.665,
         "diabetes": 0.661,
-        "mean_coef_sum": -29.799, "baseline_survival": 0.9665,
+        "mean_coef_sum": -29.18,
+        "baseline_survival": 0.9665,
     },
     ("M", "white"): {
-        "ln_age": 12.344, "ln_total_chol": 11.853, "ln_age_x_total_chol": -2.664,
-        "ln_hdl": -7.990, "ln_age_x_hdl": 1.769,
-        "ln_treated_sbp": 1.797, "ln_age_x_treated_sbp": 0.0,
-        "ln_untreated_sbp": 1.764, "ln_age_x_untreated_sbp": 0.0,
-        "smoker": 7.837, "ln_age_x_smoker": -1.795,
+        "ln_age": 12.344,
+        "ln_total_chol": 11.853,
+        "ln_age_x_total_chol": -2.664,
+        "ln_hdl": -7.990,
+        "ln_age_x_hdl": 1.769,
+        "ln_treated_sbp": 1.797,
+        "ln_age_x_treated_sbp": 0.0,
+        "ln_untreated_sbp": 1.764,
+        "ln_age_x_untreated_sbp": 0.0,
+        "smoker": 7.837,
+        "ln_age_x_smoker": -1.795,
         "diabetes": 0.658,
-        "mean_coef_sum": 61.18, "baseline_survival": 0.9144,
+        "mean_coef_sum": 61.18,
+        "baseline_survival": 0.9144,
     },
     ("F", "aa"): {
-        "ln_age": 17.1141, "ln_total_chol": 0.9396, "ln_age_x_total_chol": 0.0,
-        "ln_hdl": -18.9196, "ln_age_x_hdl": 4.4748,
-        "ln_treated_sbp": 29.2907, "ln_age_x_treated_sbp": -6.4321,
-        "ln_untreated_sbp": 27.8197, "ln_age_x_untreated_sbp": -6.0873,
-        "smoker": 0.8738, "ln_age_x_smoker": 0.0,
-        "diabetes": 0.8738,
-        "mean_coef_sum": 86.6081, "baseline_survival": 0.9533,
+        "ln_age": 17.1141,
+        "ln_total_chol": 0.9396,
+        "ln_age_x_total_chol": 0.0,
+        "ln_hdl": -18.9196,
+        "ln_age_x_hdl": 4.4748,
+        "ln_treated_sbp": 29.291,
+        "ln_age_x_treated_sbp": -6.4321,
+        "ln_untreated_sbp": 27.820,
+        "ln_age_x_untreated_sbp": -6.0873,
+        "smoker": 0.6910,
+        "ln_age_x_smoker": 0.0,
+        "diabetes": 0.8743,
+        "mean_coef_sum": 86.61,
+        "baseline_survival": 0.9533,
     },
     ("M", "aa"): {
-        "ln_age": 2.469, "ln_total_chol": 0.302, "ln_age_x_total_chol": 0.0,
-        "ln_hdl": -0.307, "ln_age_x_hdl": 0.0,
-        "ln_treated_sbp": 1.916, "ln_age_x_treated_sbp": 0.0,
-        "ln_untreated_sbp": 1.809, "ln_age_x_untreated_sbp": 0.0,
-        "smoker": 0.549, "ln_age_x_smoker": 0.0,
+        "ln_age": 2.469,
+        "ln_total_chol": 0.302,
+        "ln_age_x_total_chol": 0.0,
+        "ln_hdl": -0.307,
+        "ln_age_x_hdl": 0.0,
+        "ln_treated_sbp": 1.916,
+        "ln_age_x_treated_sbp": 0.0,
+        "ln_untreated_sbp": 1.809,
+        "ln_age_x_untreated_sbp": 0.0,
+        "smoker": 0.549,
+        "ln_age_x_smoker": 0.0,
         "diabetes": 0.645,
-        "mean_coef_sum": 19.54, "baseline_survival": 0.8954,
+        "mean_coef_sum": 19.54,
+        "baseline_survival": 0.8954,
     },
 }
 
@@ -94,6 +121,8 @@ def compute_ascvd_risk(
         + coef["ln_age_x_smoker"] * la * (1 if smoker else 0)
         + coef["diabetes"] * (1 if diabetes else 0)
     )
+    if "ln_age_squared" in coef:
+        ind_sum += coef["ln_age_squared"] * (la ** 2)
 
     risk = 1.0 - coef["baseline_survival"] ** math.exp(ind_sum - coef["mean_coef_sum"])
     risk = max(0.0, min(1.0, risk))

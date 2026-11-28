@@ -254,7 +254,10 @@ export default function CompoundRecsTable({ recs, patientId, onCompoundStarted }
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-semibold text-[var(--ink)] uppercase tracking-wide">
-                        Literature
+                        {evidence.evidence_tier === "NON_SYNTHESIZED" ||
+                        (evidence as { abstract_digest?: boolean }).abstract_digest
+                          ? "PubMed Abstract Digest (No LLM)"
+                          : "Literature"}
                       </span>
                       <span
                         className={cn(

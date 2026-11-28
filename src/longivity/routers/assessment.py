@@ -336,13 +336,26 @@ async def get_patient_longitudinal(
             "biomarkers": bm,
         })
 
-    # Compute deltas between consecutive panels
+    # Compute deltas between consecutive panels.
+    # compute_longitudinal_delta expects {"biomarkers": ..., "phenoage_estimate", timestamp/date}.
     deltas = []
     for i in range(1, len(panels)):
-        prior_bm = _panel_to_biomarkers(panels[i - 1])
-        current_bm = _panel_to_biomarkers(panels[i])
+        prior_point = phenoage_trajectory[i - 1]
+        current_point = phenoage_trajectory[i]
+        prior_payload = {
+            "biomarkers": prior_point["biomarkers"],
+            "phenoage_estimate": prior_point.get("phenoage_estimate"),
+            "timestamp": prior_point["drawn_at"],
+            "date": prior_point["drawn_at"],
+        }
+        current_payload = {
+            "biomarkers": current_point["biomarkers"],
+            "phenoage_estimate": current_point.get("phenoage_estimate"),
+            "timestamp": current_point["drawn_at"],
+            "date": current_point["drawn_at"],
+        }
         try:
-            delta = compute_longitudinal_delta(current_bm, prior_bm)
+            delta = compute_longitudinal_delta(current_payload, prior_payload)
         except Exception as e:
             delta = {"error": str(e)}
         deltas.append({

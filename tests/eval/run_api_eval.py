@@ -86,6 +86,13 @@ print(f"  PhenoAge tests elapsed: {elapsed_pa}s")
 
 # ── ASCVD ─────────────────────────────────────────────────────
 print("\n[2] ASCVD Pooled Cohort Equations (PMID 24222018)")
+# Clinically grounded bands for untreated age-55 TC210/HDL45/SBP130 (never accept 100.0 as pass)
+_ASCVD_BANDS = {
+    ("M", "white"): (2.0, 20.0),
+    ("F", "white"): (0.1, 12.0),
+    ("M", "aa"): (2.0, 20.0),
+    ("F", "aa"): (0.1, 12.0),
+}
 for sex, race in [("M", "white"), ("F", "white"), ("M", "aa"), ("F", "aa")]:
     r = compute_ascvd_from_biomarkers({
         "age": 55, "sex": sex, "race": race,
@@ -93,7 +100,13 @@ for sex, race in [("M", "white"), ("F", "white"), ("M", "aa"), ("F", "aa")]:
         "bp_treatment": False, "diabetes": False, "smoker": False,
     })
     risk = r.get("ten_year_ascvd_risk_pct")
-    check(f"ASCVD {sex}/{race} in [0,100]%", risk is not None and 0 <= float(risk) <= 100, risk, "[0,100]%")
+    lo, hi = _ASCVD_BANDS[(sex, race)]
+    ok = (
+        risk is not None
+        and float(risk) != 100.0
+        and lo <= float(risk) <= hi
+    )
+    check(f"ASCVD {sex}/{race} in [{lo},{hi}]%", ok, risk, f"[{lo},{hi}]% (never 100)")
 
 # High-risk patient
 r_high = compute_ascvd_from_biomarkers({
@@ -102,7 +115,7 @@ r_high = compute_ascvd_from_biomarkers({
     "bp_treatment": True, "diabetes": False, "smoker": False,
 })
 risk_high = r_high.get("ten_year_ascvd_risk_pct")
-check("High-risk CVD patient ASCVD > 15%", risk_high and float(risk_high) > 15, risk_high, "> 15%")
+check("High-risk CVD patient ASCVD > 15%", risk_high and float(risk_high) > 15 and float(risk_high) != 100.0, risk_high, "> 15%")
 
 # ── Wearable Scoring ──────────────────────────────────────────
 print("\n[3] Wearable Hallmark Scoring")
