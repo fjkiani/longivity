@@ -150,6 +150,11 @@ def _tier1_pad_values(
     by_key: dict[str, dict] = {
         v["marker_key"]: dict(v) for v in _canonicalize_panel_values(existing_values)
     }
+    # CVD phenotype markers must survive neutralization when pad is invoked
+    # (DEMO-003 LDL 168 / ApoB 115). Routine escalators (glucose/hscrp) still clear
+    # so high-coverage journeys can leave DATA_INCOMPLETE.
+    _PRESERVE_OUTLIERS = frozenset({"ldl_c", "apob"})
+    preserved_outliers = {k for k in by_key if k in _PRESERVE_OUTLIERS}
 
     for m in get_all_markers():
         if m.get("ordering_tier") != "tier_1":
@@ -196,10 +201,8 @@ def _tier1_pad_values(
             "flag": None,
         }
 
-    # High-coverage journeys clear ALL escalations (including clinical outliers on
-    # the source panel) so states can progress past DATA_INCOMPLETE. Patients that
-    # must keep elevated LDL/ApoB (DEMO-003) use coverage=partial and never enter
-    # this pad path.
+    # High-coverage journeys clear escalations on non-outlier keys so states can
+    # progress past DATA_INCOMPLETE. DEMO-003 LDL/ApoB are never rewritten here.
     try:
         import json
         from pathlib import Path
@@ -217,7 +220,7 @@ def _tier1_pad_values(
                 break
             for rule in triggered:
                 mk = rule.get("trigger_marker")
-                if not mk:
+                if not mk or mk in preserved_outliers:
                     continue
                 op = None
                 thr = None

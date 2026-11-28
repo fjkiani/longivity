@@ -121,6 +121,23 @@ class TestDemoSeedPadNoDualHack:
         assert by_key["glucose"] == 99.0
         assert by_key["hscrp"] == 3.8
 
+    def test_tier1_pad_preserves_ldl_apob_outliers(self):
+        """Even when pad runs, DEMO-003-style LDL/ApoB must not be wiped to safe values."""
+        from longivity.services.demo_seed import _SAFE_ESCALATION_VALUES, _tier1_pad_values
+
+        existing = [
+            {"marker_key": "glucose_mg_dl", "value": 99.0, "unit": "mg/dL"},
+            {"marker_key": "crp", "value": 3.8, "unit": "mg/L"},
+            {"marker_key": "ldl_c", "value": 168.0, "unit": "mg/dL"},
+            {"marker_key": "apob", "value": 115.0, "unit": "mg/dL"},
+        ]
+        padded = _tier1_pad_values(existing, "male", drive_hallmarks=False)
+        by_key = {v["marker_key"]: v["value"] for v in padded}
+        assert by_key["ldl_c"] == 168.0
+        assert by_key["apob"] == 115.0
+        assert by_key["ldl_c"] != _SAFE_ESCALATION_VALUES["ldl_c"]
+        assert by_key["apob"] != _SAFE_ESCALATION_VALUES["apob"]
+
     def test_drive_hallmarks_uses_registry_keys_only(self):
         from longivity.services.demo_seed import _tier1_pad_values
 
