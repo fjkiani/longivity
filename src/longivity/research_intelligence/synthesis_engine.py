@@ -693,32 +693,33 @@ Return JSON only:
         - RCT: Randomized controlled trial evidence
         """
         badges = []
-        evidence_tier = "Insufficient"
-        
+        # Wave 17 canonical scale (not Supported/Consider legacy)
+        evidence_tier = "INSUFFICIENT"
+
         # Check pathway alignment
         max_pathway_score = max(pathway_scores.values()) if pathway_scores else 0.0
         if max_pathway_score > 0.7:
             badges.append("Pathway-Aligned")
-            evidence_tier = "Consider"  # Upgrade from Insufficient
-        
+            evidence_tier = "OBSERVATIONAL"
+
         # Check for ClinVar-Strong signals (would need ClinVar integration)
         # For now, check if mechanism has high confidence
         high_confidence_mechs = [m for m in mechanisms if m.get("confidence", 0) > 0.8]
         if high_confidence_mechs:
             badges.append("ClinVar-Strong")  # Placeholder - would need actual ClinVar check
-            if evidence_tier == "Consider":
-                evidence_tier = "Supported"  # Upgrade to Supported
-        
+            if evidence_tier == "OBSERVATIONAL":
+                evidence_tier = "RCT"
+
         # Check for guideline/RCT signals (would need literature analysis)
         # Placeholder logic: Multiple mechanisms suggest RCT evidence
         if len(mechanisms) >= 3:
             badges.append("RCT")
-        
+
         # Check for multiple high-confidence mechanisms (suggests strong evidence)
         if len(high_confidence_mechs) >= 2:
-            if evidence_tier == "Insufficient":
-                evidence_tier = "Consider"
-        
+            if evidence_tier == "INSUFFICIENT":
+                evidence_tier = "OBSERVATIONAL"
+
         return {
             "evidence_tier": evidence_tier,
             "badges": badges,
