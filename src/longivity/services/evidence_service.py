@@ -17,6 +17,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -527,7 +528,14 @@ def _map_research_question_result(raw: dict) -> dict:
         or synthesized.get("synthesis")
         or ""
     )
-    if not summary and papers:
+    summary_text = (summary or "").strip()
+    # Treat lazy synthesis stubs ("Found 19 papers") as empty — rebuild grounded summary
+    is_placeholder = (
+        not summary_text
+        or re.match(r"^found\s+\d+\s+papers\.?$", summary_text, re.I) is not None
+        or len(summary_text) < 40
+    )
+    if is_placeholder and papers:
         # Deterministic grounded abstract summary (no LLM required)
         lines = []
         for p in papers[:5]:
@@ -541,6 +549,8 @@ def _map_research_question_result(raw: dict) -> dict:
             f"Live PubMed retrieval returned {len(papers)} papers. "
             + " ".join(lines)
         )
+    else:
+        summary = summary_text
 
     return {
         "synthesis": summary,

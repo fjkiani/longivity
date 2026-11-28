@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 
 import httpx
 import pytest
@@ -77,7 +78,59 @@ async def test_longevity_evidence_service_berberine_live():
         assert p.get("title")
     assert float(out.get("confidence") or 0) > 0
     assert out.get("evidence_tier") not in (None, "")
-    assert out.get("summary") or out.get("synthesis")
+    summary = out.get("summary") or out.get("synthesis") or ""
+    assert len(summary) > 80, f"summary too short / stub: {summary!r}"
+    assert "PMID" in summary, f"grounded summary must cite PMIDs: {summary!r}"
+    assert re.match(r"^found\s+\d+\s+papers\.?$", summary.strip(), re.I) is None
+
+
+@pytest.mark.asyncio
+async def test_map_rejects_found_n_papers_stub():
+    """Lazy synthesis stubs must be replaced with grounded PMID summaries."""
+    from longivity.services.evidence_service import _map_research_question_result
+
+    raw = {
+        "portal_results": {
+            "pubmed": {
+                "articles": [
+                    {
+                        "pmid": "39123456",
+                        "title": "Berberine nutrient sensing longevity trial",
+                        "year": 2024,
+                        "abstract": (
+                            "A randomized controlled trial evaluating berberine "
+                            "effects on nutrient-sensing pathways in aging adults "
+                            "with metabolic dysfunction and inflammatory markers."
+                        ),
+                        "journal": "Aging Cell",
+                        "study_type": "rct",
+                    },
+                    {
+                        "pmid": "38111222",
+                        "title": "AMPK activation by berberine in longevity models",
+                        "year": 2023,
+                        "abstract": (
+                            "Preclinical and clinical signals for berberine AMPK "
+                            "activation relevant to hallmarks of aging."
+                        ),
+                        "journal": "Nature Aging",
+                        "study_type": "review",
+                    },
+                ]
+            }
+        },
+        "synthesized_findings": {
+            "evidence_summary": "Found 19 papers",
+            "overall_confidence": 0.5,
+            "evidence_tier": "TIER_2_MODERATE",
+        },
+    }
+    out = _map_research_question_result(raw)
+    summary = out.get("summary") or ""
+    assert len(summary) > 80
+    assert "PMID" in summary
+    assert "Found 19 papers" not in summary
+    assert "Live PubMed retrieval returned" in summary
 
 
 _MOCK_ESEARCH = (
