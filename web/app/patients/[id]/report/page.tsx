@@ -124,7 +124,18 @@ export default function ClinicalReportPage() {
       router.replace("/demo-login");
       return;
     }
+    // Clear prior report on id change — avoid ghost chart after demo recycle 404.
+    setLoading(true);
     setError("");
+    setPatient(null);
+    setPanels([]);
+    setAssessment(null);
+    setLongitudinal(null);
+    setIntel(null);
+    setClinicalProfile(null);
+    setCardioRisk(null);
+    setFullAssessment(null);
+    setActiveCompounds([]);
     Promise.all([
       patientsApi.get(id),
       panelsApi.list(id),
@@ -191,7 +202,11 @@ export default function ClinicalReportPage() {
 
         await Promise.all(tasks);
       })
-      .catch((e) => setError(e.message || "Failed to load report"))
+      .catch((e) => {
+        setPatient(null);
+        setPanels([]);
+        setError(e.message || "Failed to load report");
+      })
       .finally(() => setLoading(false));
   }, [id, router]);
 

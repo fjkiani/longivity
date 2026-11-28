@@ -273,7 +273,18 @@ function PatientPageInner() {
 
   useEffect(() => {
     if (!isAuthenticated()) { router.replace("/demo-login"); return; }
+    // Clear prior chart on id change — otherwise a 404 after demo recycle
+    // keeps showing the previous patient's name/panels (ghost chart).
+    setLoading(true);
     setError("");
+    setPatient(null);
+    setPanels([]);
+    setAssessment(null);
+    setLongitudinal(null);
+    setClinicalProfile(null);
+    setAgentResult(null);
+    setNof1(null);
+    setSelectedPanelIdx(0);
     Promise.all([
       patientsApi.get(id),
       panelsApi.list(id),
@@ -283,7 +294,11 @@ function PatientPageInner() {
         setPanels(pnls);
         setSelectedPanelIdx(0);
       })
-      .catch((e) => setError(e.message))
+      .catch((e) => {
+        setPatient(null);
+        setPanels([]);
+        setError(e.message);
+      })
       .finally(() => setLoading(false));
     patientsApi
       .getClinicalProfile(id)
