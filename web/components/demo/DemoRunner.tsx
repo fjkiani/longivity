@@ -92,16 +92,18 @@ export default function DemoRunner({ scenarios }: DemoRunnerProps) {
             <button
               key={s.id}
               onClick={() => handleSelectScenario(s)}
-              className={`rounded-2xl border-2 p-4 text-left transition-all hover:shadow-md ${
-                isActive ? `${a.border} ${a.bg} shadow-md` : "border-gray-200 bg-white hover:border-gray-300"
+              className={`rounded-xl border p-4 text-left transition-all ${
+                isActive
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-sm ring-1 ring-[var(--accent)]/30"
+                  : "border-[var(--border)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]"
               }`}
             >
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-sm mb-2 ${
-                isActive ? a.num : "bg-gray-100 text-gray-500"
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-semibold text-sm mb-2 ${
+                isActive ? "bg-[var(--accent)] text-white" : "bg-[var(--muted)] text-[var(--ink-muted)]"
               }`}>
                 {s.number}
               </div>
-              <div className="font-black text-gray-900 text-sm leading-tight mb-1">{s.title}</div>
+              <div className="font-semibold text-[var(--ink)] text-sm leading-tight mb-1">{s.title}</div>
               <div className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-block border ${a.pill}`}>
                 {s.subtitle}
               </div>

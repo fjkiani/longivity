@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Lead, Highlight } from "@/components/ui/typography";
 import FadeIn from "@/components/ui/FadeIn";
 import PlatformSteps from "@/components/homepage/PlatformSteps";
 import ScienceSection from "@/components/homepage/ScienceSection";
@@ -11,157 +10,115 @@ export const metadata = {
 
 export default function LandingPage() {
   return (
-    <div className="bg-white text-gray-900">
+    <div className="bg-[var(--surface)] text-[var(--ink)]">
+      <section className="relative min-h-[100svh] flex items-center overflow-hidden atmosphere-mesh">
+        <div className="atmosphere-noise absolute inset-0" aria-hidden="true" />
+        <div className="pointer-events-none absolute inset-0 opacity-40" aria-hidden="true">
+          <div className="absolute -top-24 -right-16 w-[55vw] max-w-[640px] h-[55vw] max-h-[640px] rounded-full bg-[var(--accent)]/10 blur-3xl animate-soft-pulse" />
+          <div className="absolute bottom-0 left-[-10%] w-[45vw] max-w-[480px] h-[40vw] max-h-[420px] rounded-full bg-[var(--accent-mid)]/8 blur-3xl" />
+        </div>
+        <div className="relative z-10 w-full px-6 pt-28 pb-20 md:pt-32 md:pb-24">
+          <div className="max-w-3xl mx-auto text-center">
+            <p className="font-display text-4xl sm:text-5xl md:text-6xl font-semibold tracking-tight text-[var(--ink)] animate-brand-rise">
+              Longevity
+            </p>
+            <FadeIn delay={0.12} className="mt-8">
+              <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-medium text-[var(--ink)] tracking-tight leading-snug">
+                One ranked clinical action. Per patient. Every time.
+              </h1>
+            </FadeIn>
+            <FadeIn delay={0.22} className="mt-5">
+              <p className="text-base sm:text-lg text-[var(--ink-muted)] font-medium leading-relaxed max-w-xl mx-auto">
+                Normalize labs, compute PhenoAge, score aging hallmarks, and return a single next step — with provenance a clinician can trust.
+              </p>
+            </FadeIn>
+            <FadeIn delay={0.32} className="mt-10">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+                <Link href="/demo" className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-base font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                  See It Run
+                </Link>
+                <Link href="/demo-login" className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-strong)] hover:border-[var(--accent)] text-[var(--ink)] text-base font-semibold transition-all hover:bg-[var(--accent-soft)]">
+                  Enter Live Demo
+                </Link>
+              </div>
+            </FadeIn>
+          </div>
+        </div>
+      </section>
 
-      {/* ── Hero ─────────────────────────────────────────────────────────────── */}
-      <section className="pt-36 pb-24 px-6 text-center">
-        <div className="max-w-4xl mx-auto">
-          <FadeIn delay={0}>
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-bold mb-8 shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Clinical Intelligence Platform · PhenoAge + Hallmarks + State Machine
-            </div>
+      <section className="py-20 px-6 border-t border-[var(--border)]">
+        <div className="max-w-5xl mx-auto">
+          <FadeIn className="text-center mb-12">
+            <h2 className="font-display text-3xl md:text-4xl font-semibold text-[var(--ink)] tracking-tight mb-3">
+              Built for the depth of longevity practice
+            </h2>
+            <p className="text-[var(--ink-muted)] font-medium max-w-2xl mx-auto leading-relaxed">
+              A single visit can generate hundreds of marker values. Longevity holds the registry, the scoring rules, and the state machine so the reasoning stays with the clinic — not only in one clinician&apos;s head.
+            </p>
           </FadeIn>
-
           <FadeIn delay={0.08}>
-            <h1 className="text-5xl md:text-7xl font-black text-gray-900 leading-tight mb-8 tracking-tight">
-              One{" "}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-500">
-                Decision.
-              </span>
-              <br />
-              Per Patient.<br />
-              Every Time.
-            </h1>
-          </FadeIn>
-
-          <FadeIn delay={0.16}>
-            <Lead className="max-w-3xl mx-auto mb-12">
-              Longevity normalizes your lab inputs, computes{" "}
-              <Highlight color="emerald">PhenoAge acceleration</Highlight>, scores{" "}
-              <Highlight color="violet">6 hallmarks of aging</Highlight>, detects missing markers,
-              routes the patient through a deterministic state machine, and returns{" "}
-              <Highlight color="sky">one ranked action</Highlight> — with a biological reason and explicit provenance.
-            </Lead>
-          </FadeIn>
-
-          <FadeIn delay={0.22}>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link
-                href="/demo"
-                className="px-8 py-4 rounded-xl bg-gray-900 hover:bg-black text-white text-lg font-bold transition-all shadow-xl hover:shadow-gray-400/50 hover:-translate-y-1"
-              >
-                See It Run →
-              </Link>
-              <Link
-                href="/login"
-                className="px-8 py-4 rounded-xl bg-white border-2 border-gray-200 hover:border-gray-300 text-gray-800 text-lg font-bold transition-all hover:bg-gray-50 flex items-center gap-2"
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                Enter Clinic Dashboard
-              </Link>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-10">
+              {[
+                { label: "Registry", value: "315", sub: "Biomarkers tracked" },
+                { label: "Hallmarks", value: "6", sub: "Aging systems scored" },
+                { label: "States", value: "6", sub: "Patient state machine" },
+                { label: "Rules", value: "50+", sub: "Escalation triggers" },
+              ].map((s) => (
+                <div key={s.label} className="text-center md:text-left">
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)] mb-1">{s.label}</span>
+                  <span className="font-display text-3xl md:text-4xl font-semibold text-[var(--accent)]">{s.value}</span>
+                  <span className="block text-sm text-[var(--ink-muted)] mt-1 font-medium">{s.sub}</span>
+                </div>
+              ))}
             </div>
           </FadeIn>
         </div>
       </section>
 
-      {/* ── Problem / Stats bar ──────────────────────────────────────────────── */}
-      <section className="pb-16 px-6">
-        <div className="max-w-6xl mx-auto">
-          <FadeIn>
-            <div className="bg-gray-900 rounded-3xl p-8 md:p-12 shadow-2xl border border-gray-800 flex flex-col md:flex-row items-start justify-between gap-8">
-              <div className="text-left md:w-1/2">
-                <h3 className="text-2xl font-black text-white mb-3">The Intelligence Lives in the Clinician's Head</h3>
-                <p className="text-gray-300 font-medium leading-relaxed">
-                  A single patient visit generates 80–300 biomarker values. Today, a clinician makes 4–6 API calls and mentally stitches the answer together. When the clinician leaves, the reasoning leaves with them. That is not a SaaS product — it is a collection of tools.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-6 md:w-1/2">
-                {[
-                  { label: "Registry",  value: "315", sub: "Biomarkers tracked",      color: "text-emerald-400" },
-                  { label: "Hallmarks", value: "6",   sub: "Aging systems scored",    color: "text-violet-400" },
-                  { label: "States",    value: "6",   sub: "Patient state machine",   color: "text-sky-400" },
-                  { label: "Rules",     value: "50+", sub: "Escalation triggers",     color: "text-rose-400" },
-                ].map((s) => (
-                  <div key={s.label} className="flex flex-col gap-1">
-                    <span className="text-gray-400 text-xs font-bold uppercase tracking-wider">{s.label}</span>
-                    <span className={`text-3xl font-black ${s.color}`}>{s.value}</span>
-                    <span className="text-gray-400 text-sm font-medium">{s.sub}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </FadeIn>
-        </div>
-      </section>
-
-      {/* ── Platform: Six Transformations ───────────────────────────────────── */}
-      <section id="platform" className="py-24 px-6 bg-gray-50 border-y border-gray-100">
+      <section id="platform" className="py-24 px-6 bg-[var(--surface-elevated)] border-y border-[var(--border)]">
         <div className="max-w-6xl mx-auto">
           <FadeIn className="text-center mb-14">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-200 text-gray-600 text-xs font-bold uppercase tracking-wider mb-4">
-              Platform
-            </div>
-            <h2 className="text-4xl md:text-5xl font-black text-gray-900 mb-5 tracking-tight">
-              Six Transformations on Patient Data
-            </h2>
-            <p className="text-lg text-gray-700 font-medium max-w-3xl mx-auto leading-relaxed">
-              Not six features. Six sequential operations that convert fragmented lab inputs into a structured clinical decision.
-              Click any step — or watch the auto-advance — to see exactly what happens and why it matters for your patients.
+            <h2 className="font-display text-3xl md:text-4xl font-semibold text-[var(--ink)] mb-4 tracking-tight">Six transformations on patient data</h2>
+            <p className="text-base text-[var(--ink-muted)] font-medium max-w-2xl mx-auto leading-relaxed">
+              Sequential operations that convert fragmented lab inputs into one structured clinical decision — not a feature list.
             </p>
           </FadeIn>
-
-          <FadeIn delay={0.1}>
-            <PlatformSteps />
-          </FadeIn>
+          <FadeIn delay={0.1}><PlatformSteps /></FadeIn>
         </div>
       </section>
 
-      {/* ── Science: Provenance ──────────────────────────────────────────────── */}
-      <section id="science" className="py-24 px-6 bg-gray-900">
+      <section id="science" className="py-24 px-6 bg-[var(--ink)]">
         <div className="max-w-6xl mx-auto">
           <FadeIn className="text-center mb-14">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-gray-300 text-xs font-bold uppercase tracking-wider mb-4">
-              Science
-            </div>
-            <h2 className="text-4xl md:text-5xl font-black text-white mb-5 tracking-tight">
-              What Is Validated. What Is Not.
-            </h2>
-            <p className="text-lg text-gray-200 font-medium max-w-3xl mx-auto leading-relaxed">
-              We separate mortality-calibrated signals from threshold-based signals. Every compound recommendation carries an explicit evidence tier. We tell you what is proven and what is inferred — and we never conflate the two.
+            <h2 className="font-display text-3xl md:text-4xl font-semibold text-white mb-4 tracking-tight">What is validated. What is not.</h2>
+            <p className="text-base text-white/70 font-medium max-w-2xl mx-auto leading-relaxed">
+              Mortality-calibrated signals stay separate from threshold-based signals. Every compound recommendation carries an evidence tier.
             </p>
           </FadeIn>
-
           <ScienceSection />
         </div>
       </section>
 
-      {/* ── Workflow ─────────────────────────────────────────────────────────── */}
-      <section id="workflow" className="py-24 px-6 bg-white">
+      <section className="py-24 px-6">
         <div className="max-w-5xl mx-auto">
           <FadeIn className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-black text-gray-900 mb-5 tracking-tight">
-              From Blood Draw to Next Action
-            </h2>
-            <p className="text-lg text-gray-700 font-medium max-w-2xl mx-auto leading-relaxed">
-              Four steps. Under 2 seconds for the compute. Every action writes to the patient timeline.
+            <h2 className="font-display text-3xl md:text-4xl font-semibold text-[var(--ink)] mb-4 tracking-tight">From blood draw to next action</h2>
+            <p className="text-base text-[var(--ink-muted)] font-medium max-w-xl mx-auto leading-relaxed">
+              Four steps. Under two seconds for the compute. Every action writes to the patient timeline.
             </p>
           </FadeIn>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-10">
             {[
-              { step: "01", color: "bg-gray-100 text-gray-700",    title: "Upload",  body: "PDF from Quest, LabCorp, or manual entry. 20+ unit aliases handled automatically. albumin in g/dL or g/L — both work." },
-              { step: "02", color: "bg-emerald-50 text-emerald-700", title: "Compute", body: "Six transformations run: normalize, PhenoAge, hallmarks, gap detection, state machine, action scoring. Under 2 seconds." },
-              { step: "03", color: "bg-violet-50 text-violet-700",  title: "Review",  body: "One ranked action with a biological reason. Full scoring breakdown visible. Every component auditable. Provenance labeled." },
-              { step: "04", color: "bg-sky-50 text-sky-700",        title: "Act",     body: "Click the CTA. Generate a test order, run an assessment, or start a compound protocol. Every action writes to the patient timeline." },
+              { step: "01", title: "Upload", body: "PDF from Quest, LabCorp, or manual entry. Unit aliases resolved automatically." },
+              { step: "02", title: "Compute", body: "Normalize, PhenoAge, hallmarks, gaps, state machine, action scoring." },
+              { step: "03", title: "Review", body: "One ranked action with a biological reason and auditable provenance." },
+              { step: "04", title: "Act", body: "Order, assess, or start a protocol — every step on the timeline." },
             ].map((item, i) => (
-              <FadeIn key={i} delay={i * 0.1}>
-                <div className="flex flex-col items-center text-center">
-                  <div className={`w-16 h-16 rounded-2xl ${item.color} flex items-center justify-center mb-4 font-black text-xl`}>
-                    {item.step}
-                  </div>
-                  <h3 className="text-lg font-black text-gray-900 mb-2">{item.title}</h3>
-                  <p className="text-sm text-gray-700 leading-relaxed">{item.body}</p>
+              <FadeIn key={item.step} delay={i * 0.08}>
+                <div className="text-center md:text-left">
+                  <span className="font-display text-sm font-semibold text-[var(--accent)] tracking-widest">{item.step}</span>
+                  <h3 className="text-lg font-semibold text-[var(--ink)] mt-2 mb-2">{item.title}</h3>
+                  <p className="text-sm text-[var(--ink-muted)] leading-relaxed">{item.body}</p>
                 </div>
               </FadeIn>
             ))}
@@ -169,38 +126,21 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── CTA ──────────────────────────────────────────────────────────────── */}
-      <section className="py-24 px-6 bg-emerald-50 border-t border-emerald-100">
-        <div className="max-w-4xl mx-auto text-center">
+      <section className="py-24 px-6 bg-[var(--accent-soft)] border-t border-[var(--border)]">
+        <div className="max-w-3xl mx-auto text-center">
           <FadeIn>
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold mb-8 shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-rose-500" />
-              Research Use Only (RUO)
-            </div>
-            <h2 className="text-4xl md:text-5xl font-black text-gray-900 mb-6 tracking-tight">
-              Built for Clinicians Who Want to Reason Faster, Not Harder.
-            </h2>
-            <p className="text-lg text-gray-700 font-medium max-w-3xl mx-auto mb-12 leading-relaxed">
-              Longevity does not replace clinical judgment. It eliminates the 20 minutes of manual cross-referencing before you can exercise it.
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)] mb-4">Research Use Only (RUO)</p>
+            <h2 className="font-display text-3xl md:text-4xl font-semibold text-[var(--ink)] mb-5 tracking-tight">Reason faster — without losing the science.</h2>
+            <p className="text-base text-[var(--ink-muted)] font-medium max-w-xl mx-auto mb-10 leading-relaxed">
+              Longevity does not replace clinical judgment. It removes the cross-referencing before you can use it.
             </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Link
-                href="/demo"
-                className="px-8 py-4 rounded-xl bg-gray-900 hover:bg-black text-white text-lg font-black transition-all shadow-xl hover:-translate-y-1 flex items-center gap-3"
-              >
-                See the Demo →
-              </Link>
-              <Link
-                href="/login"
-                className="px-8 py-4 rounded-xl bg-white border-2 border-gray-200 hover:border-gray-300 text-gray-800 text-lg font-bold transition-all hover:bg-gray-50"
-              >
-                Enter Clinic Dashboard
-              </Link>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+              <Link href="/demo" className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-base font-semibold transition-all shadow-md hover:-translate-y-0.5">See the Demo</Link>
+              <Link href="/demo-login" className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-strong)] text-[var(--ink)] text-base font-semibold transition-all hover:bg-white">Enter Live Demo</Link>
             </div>
           </FadeIn>
         </div>
       </section>
-
     </div>
   );
 }

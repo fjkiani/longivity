@@ -109,10 +109,10 @@ export default function PatientPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen bg-gray-50">
+      <div className="flex h-screen clinic-shell">
         <Sidebar />
         <main className="flex-1 flex items-center justify-center">
-          <div className="text-sm text-gray-400">Loading patient...</div>
+          <div className="text-sm text-[var(--ink-muted)]">Loading patient...</div>
         </main>
       </div>
     );
@@ -120,10 +120,10 @@ export default function PatientPage() {
 
   if (!patient) {
     return (
-      <div className="flex h-screen bg-gray-50">
+      <div className="flex h-screen clinic-shell">
         <Sidebar />
         <main className="flex-1 flex items-center justify-center">
-          <div className="text-sm text-red-500">{error || "Patient not found"}</div>
+          <div className="text-sm text-red-600">{error || "Patient not found"}</div>
         </main>
       </div>
     );
@@ -150,36 +150,35 @@ export default function PatientPage() {
   );
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen clinic-shell">
       <Sidebar />
       <main className="flex-1 overflow-auto">
         <div className="max-w-5xl mx-auto px-6 py-8">
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-2 mb-6 text-sm">
-            <Link href="/dashboard" className="text-gray-400 hover:text-gray-600">Dashboard</Link>
-            <span className="text-gray-300">/</span>
-            <Link href="/clinic/dashboard" className="text-sm text-blue-600 hover:underline">← Clinic Dashboard</Link>
-            <span className="text-gray-300">/</span>
-            <span className="text-gray-700">{patient.first_name} {patient.last_name}</span>
+          <div className="flex items-center gap-2 mb-6 text-sm flex-wrap">
+            <Link href="/dashboard" className="text-[var(--ink-muted)] hover:text-[var(--ink)]">Dashboard</Link>
+            <span className="text-[var(--border-strong)]">/</span>
+            <Link href="/patients" className="text-[var(--ink-muted)] hover:text-[var(--ink)]">Patients</Link>
+            <span className="text-[var(--border-strong)]">/</span>
+            <span className="text-[var(--ink)] font-medium">{patient.first_name} {patient.last_name}</span>
           </div>
 
           {/* Patient header */}
-          <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
+          <div className="clinic-panel p-5 mb-6">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
-                  <span className="text-green-700 font-semibold text-lg">
+                <div className="w-12 h-12 bg-[var(--accent-soft)] rounded-full flex items-center justify-center">
+                  <span className="text-[var(--accent)] font-semibold text-lg">
                     {patient.first_name[0]}{patient.last_name[0]}
                   </span>
                 </div>
                 <div>
-                  <h1 className="text-xl font-semibold text-gray-900">
+                  <h1 className="font-display text-xl font-semibold text-[var(--ink)]">
                     {patient.first_name} {patient.last_name}
                   </h1>
-                  <div className="flex items-center gap-3 mt-1 text-sm text-gray-500">
+                  <div className="flex items-center gap-3 mt-1 text-sm text-[var(--ink-muted)]">
                     {patient.age && <span>{patient.age} yrs</span>}
                     {patient.sex && <span className="capitalize">{patient.sex}</span>}
-                    {patient.mrn && <span className="font-mono text-xs bg-gray-100 px-2 py-0.5 rounded">MRN: {patient.mrn}</span>}
+                    {patient.mrn && <span className="font-mono text-xs bg-[var(--muted)] px-2 py-0.5 rounded">MRN: {patient.mrn}</span>}
                     {patient.email && <span>{patient.email}</span>}
                   </div>
                 </div>
@@ -187,7 +186,7 @@ export default function PatientPage() {
               <div className="flex gap-2">
                 <Link
                   href={`/patients/${id}/upload`}
-                  className="bg-green-600 hover:bg-green-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                  className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors"
                 >
                   Upload Labs
                 </Link>
@@ -195,26 +194,25 @@ export default function PatientPage() {
             </div>
 
             {/* Quick stats */}
-            <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-gray-100">
+            <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-[var(--border)]">
               <div>
-                <div className="text-xs text-gray-400 mb-0.5">Lab Panels</div>
-                <div className="text-lg font-semibold text-gray-900">{panels.length}</div>
+                <div className="text-xs text-[var(--ink-muted)] mb-0.5">Lab Panels</div>
+                <div className="font-display text-lg font-semibold text-[var(--ink)]">{panels.length}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-400 mb-0.5">Latest Draw</div>
-                <div className="text-sm font-medium text-gray-700">{formatDate(latestPanel?.drawn_at)}</div>
+                <div className="text-xs text-[var(--ink-muted)] mb-0.5">Latest Draw</div>
+                <div className="text-sm font-medium text-[var(--ink)]">{formatDate(latestPanel?.drawn_at)}</div>
               </div>
               <div>
-                <div className="text-xs text-gray-400 mb-0.5">Lab Source</div>
-                <div className="text-sm font-medium text-gray-700 capitalize">
+                <div className="text-xs text-[var(--ink-muted)] mb-0.5">Lab Source</div>
+                <div className="text-sm font-medium text-[var(--ink)] capitalize">
                   {latestPanel?.lab_name || latestPanel?.source || "—"}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Tabs */}
-          <div className="flex gap-1 mb-6 bg-white rounded-xl border border-gray-200 p-1">
+          <div className="flex gap-1 mb-6 clinic-panel p-1 overflow-x-auto">
             {tabs.map((t) => (
               <button
                 key={t.key}
@@ -222,7 +220,7 @@ export default function PatientPage() {
                 className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
                   tab === t.key
                     ? "bg-green-600 text-white"
-                    : "text-gray-500 hover:text-gray-700 hover:bg-gray-50"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--muted)]"
                 }`}
               >
                 {t.label}
@@ -230,7 +228,7 @@ export default function PatientPage() {
             ))}
             <Link
               href={`/patients/${id}/test-orders`}
-              className="flex-1 py-2 text-sm font-medium rounded-lg transition-all text-center text-gray-500 hover:text-gray-700 hover:bg-gray-50 border border-dashed border-gray-300"
+              className="flex-1 py-2 text-sm font-medium rounded-lg transition-all text-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--muted)] border border-dashed border-gray-300"
             >
               Test Orders
             </Link>
@@ -241,7 +239,7 @@ export default function PatientPage() {
             <div className="space-y-8">
               <IntelligencePanel patientId={patient.id} />
               <div>
-                <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">
+                <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-4">
                   Clinical Timeline
                 </h2>
                 <PatientTimeline patientId={patient.id} />
@@ -250,19 +248,19 @@ export default function PatientPage() {
           )}
 
           {tab === "biomarkers" && (
-            <div className="bg-white rounded-xl border border-gray-200">
+            <div className="clinic-panel">
               {panels.length === 0 ? (
-                <div className="p-8 text-center text-sm text-gray-400">No panels yet.</div>
+                <div className="p-8 text-center text-sm text-[var(--ink-muted)]">No panels yet.</div>
               ) : (
                 <>
                   {/* Panel selector */}
-                  <div className="px-4 py-3 border-b border-gray-100 flex gap-2 overflow-x-auto">
+                  <div className="px-4 py-3 border-b border-[var(--border)] flex gap-2 overflow-x-auto">
                     {panels.map((panel, i) => (
                       <div key={panel.id} className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border ${
-                        i === 0 ? "bg-green-50 text-green-700 border-green-200" : "bg-gray-50 text-gray-500 border-gray-200"
+                        i === 0 ? "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--border)]" : "bg-[var(--muted)] text-[var(--ink-muted)] border-[var(--border)]"
                       }`}>
                         {formatDate(panel.drawn_at)}
-                        <span className="ml-1 text-gray-400">({panel.values.length})</span>
+                        <span className="ml-1 text-[var(--ink-muted)]">({panel.values.length})</span>
                       </div>
                     ))}
                   </div>
@@ -275,18 +273,18 @@ export default function PatientPage() {
           {tab === "assessment" && (
             <div className="space-y-4">
               {!latestPanel ? (
-                <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-sm text-gray-400">
+                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
                   Upload a lab panel first.
                 </div>
               ) : assessLoading ? (
-                <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-sm text-gray-400">
+                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
                   Running assessment...
                 </div>
               ) : !assessment ? (
-                <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
+                <div className="clinic-panel p-8 text-center">
                   <button
                     onClick={loadAssessment}
-                    className="bg-green-600 hover:bg-green-700 text-white text-sm font-medium px-5 py-2 rounded-lg"
+                    className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-5 py-2 rounded-lg"
                   >
                     Run Assessment
                   </button>
@@ -299,20 +297,20 @@ export default function PatientPage() {
                       phenoAge={phenoResult?.phenoage_estimate ?? null}
                       tier={phenoResult?.accel_tier || ""}
                     />
-                    <div className="bg-white rounded-xl border border-gray-200 p-4">
-                      <h3 className="text-sm font-semibold text-gray-700 mb-3">PhenoAge Details</h3>
+                    <div className="clinic-panel p-4">
+                      <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">PhenoAge Details</h3>
                       {phenoResult ? (
                         <div className="space-y-2 text-sm">
                           <div className="flex justify-between">
-                            <span className="text-gray-500">Biological Age</span>
-                            <span className="font-semibold text-gray-900">
+                            <span className="text-[var(--ink-muted)]">Biological Age</span>
+                            <span className="font-semibold text-[var(--ink)]">
                               {phenoResult.phenoage_estimate?.toFixed(1) ?? "—"} yrs
                             </span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-gray-500">Acceleration</span>
+                            <span className="text-[var(--ink-muted)]">Acceleration</span>
                             <span className={`font-semibold ${
-                              (phenoResult.phenoage_acceleration || 0) > 0 ? "text-red-600" : "text-green-600"
+                              (phenoResult.phenoage_acceleration || 0) > 0 ? "text-red-600" : "text-[var(--accent)]"
                             }`}>
                               {phenoResult.phenoage_acceleration != null
                                 ? `${phenoResult.phenoage_acceleration > 0 ? "+" : ""}${phenoResult.phenoage_acceleration.toFixed(1)} yrs`
@@ -320,33 +318,33 @@ export default function PatientPage() {
                             </span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-gray-500">Tier</span>
+                            <span className="text-[var(--ink-muted)]">Tier</span>
                             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${tierColor(phenoResult.accel_tier)}`}>
                               {phenoResult.accel_tier_label}
                             </span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-gray-500">Components</span>
-                            <span className="text-gray-700">{phenoResult.components_used}/9</span>
+                            <span className="text-[var(--ink-muted)]">Components</span>
+                            <span className="text-[var(--ink)]">{phenoResult.components_used}/9</span>
                           </div>
                           {phenoResult.missing_components?.length > 0 && (
-                            <div className="text-xs text-gray-400 mt-1">
+                            <div className="text-xs text-[var(--ink-muted)] mt-1">
                               Missing: {phenoResult.missing_components.join(", ")}
                             </div>
                           )}
                         </div>
                       ) : (
-                        <p className="text-sm text-gray-400">Insufficient biomarker data for PhenoAge.</p>
+                        <p className="text-sm text-[var(--ink-muted)]">Insufficient biomarker data for PhenoAge.</p>
                       )}
                     </div>
                   </div>
 
                   {/* Hallmarks */}
                   {assessment.hallmark_result && (
-                    <div className="bg-white rounded-xl border border-gray-200 p-4">
-                      <h3 className="text-sm font-semibold text-gray-700 mb-3">Hallmarks of Aging</h3>
+                    <div className="clinic-panel p-4">
+                      <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">Hallmarks of Aging</h3>
                       {assessment.hallmark_result.narrative && (
-                        <p className="text-sm text-gray-600 mb-3 leading-relaxed">
+                        <p className="text-sm text-[var(--ink-muted)] mb-3 leading-relaxed">
                           {assessment.hallmark_result.narrative}
                         </p>
                       )}
@@ -361,10 +359,10 @@ export default function PatientPage() {
                   )}
 
                   {/* Compound recs */}
-                  <div className="bg-white rounded-xl border border-gray-200 p-4">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3">
+                  <div className="clinic-panel p-4">
+                    <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">
                       Compound Recommendations
-                      <span className="ml-2 text-xs font-normal text-gray-400">(RUO — not prescriptive)</span>
+                      <span className="ml-2 text-xs font-normal text-[var(--ink-muted)]">(RUO — not prescriptive)</span>
                     </h3>
                     <CompoundRecsTable recs={assessment.compound_recommendations || []} />
                   </div>
@@ -376,15 +374,15 @@ export default function PatientPage() {
           {tab === "trends" && (
             <div className="space-y-4">
               {panels.length < 2 ? (
-                <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-sm text-gray-400">
+                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
                   At least 2 panels needed for trend analysis. Upload more lab reports.
                 </div>
               ) : (
                 <>
                   {/* PhenoAge trajectory */}
                   {longitudinal?.phenoage_trajectory && (
-                    <div className="bg-white rounded-xl border border-gray-200 p-4">
-                      <h3 className="text-sm font-semibold text-gray-700 mb-3">PhenoAge Trajectory</h3>
+                    <div className="clinic-panel p-4">
+                      <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">PhenoAge Trajectory</h3>
                       <BiomarkerTrendChart
                         data={longitudinal.phenoage_trajectory
                           .filter((p: any) => p.phenoage_estimate != null)
@@ -426,11 +424,11 @@ export default function PatientPage() {
 
           {tab === "nof1" && (
             <div className="space-y-4">
-              <div className="bg-white rounded-xl border border-gray-200 p-4">
+              <div className="clinic-panel p-4">
                 <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
                   <div>
-                    <h3 className="text-sm font-semibold text-gray-700">N-of-1 Trial Protocol</h3>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <h3 className="text-sm font-semibold text-[var(--ink)]">N-of-1 Trial Protocol</h3>
+                    <p className="text-xs text-[var(--ink-muted)] mt-1">
                       20-week ABAB crossover (baseline → intervention → washout → re-measure). RUO — clinician-in-the-loop.
                     </p>
                   </div>
@@ -438,7 +436,7 @@ export default function PatientPage() {
                     <select
                       value={nof1Compound}
                       onChange={(e) => setNof1Compound(e.target.value)}
-                      className="text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white"
+                      className="text-sm border border-[var(--border)] rounded-lg px-3 py-2 bg-[var(--surface-elevated)]"
                     >
                       {compoundOptions.map((c) => (
                         <option key={c} value={c}>{String(c).replace(/_/g, " ")}</option>
@@ -446,7 +444,7 @@ export default function PatientPage() {
                     </select>
                     <button
                       onClick={() => loadNof1(nof1Compound)}
-                      className="bg-green-600 hover:bg-green-700 text-white text-sm font-medium px-4 py-2 rounded-lg"
+                      className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold px-4 py-2 rounded-lg"
                     >
                       Generate
                     </button>
@@ -455,7 +453,7 @@ export default function PatientPage() {
               </div>
 
               {nof1Loading ? (
-                <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-sm text-gray-400">
+                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
                   Generating N-of-1 protocol…
                 </div>
               ) : nof1 ? (
@@ -475,9 +473,9 @@ export default function PatientPage() {
                       ? Object.entries(phases).map(([k, v]) => ({ name: k, ...(v as any) }))
                       : [];
                   return (
-                <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+                <div className="clinic-panel p-5 space-y-4">
                   <div className="flex flex-wrap gap-3 text-sm">
-                    <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-mono text-xs">
+                    <span className="px-2.5 py-1 rounded-full bg-[var(--muted)] text-[var(--ink)] font-mono text-xs">
                       {nof1.trial_id || nof1.protocol_id || "protocol"}
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
@@ -489,12 +487,12 @@ export default function PatientPage() {
                       </span>
                     )}
                     {designType && (
-                      <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-medium">
+                      <span className="px-2.5 py-1 rounded-full bg-sky-50 text-sky-800 text-xs font-medium">
                         {String(designType).replace(/_/g, " ")}
                       </span>
                     )}
                     {totalWeeks != null && (
-                      <span className="px-2.5 py-1 rounded-full bg-gray-50 text-gray-600 text-xs font-medium">
+                      <span className="px-2.5 py-1 rounded-full bg-[var(--muted)] text-[var(--ink-muted)] text-xs font-medium">
                         {totalWeeks} weeks
                       </span>
                     )}
@@ -502,11 +500,11 @@ export default function PatientPage() {
                   {phaseList.length > 0 && (
                     <div className="grid sm:grid-cols-2 gap-3">
                       {phaseList.map((phase: any, i: number) => (
-                        <div key={i} className="border border-gray-100 rounded-lg p-3">
-                          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                        <div key={i} className="border border-[var(--border)] rounded-lg p-3">
+                          <div className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-1">
                             {phase.name || phase.phase || `Phase ${i + 1}`}
                           </div>
-                          <div className="text-sm text-gray-800">
+                          <div className="text-sm text-[var(--ink)]">
                             {phase.duration_weeks ? `${phase.duration_weeks} weeks` : null}
                             {phase.instructions
                               ? ` — ${phase.instructions}`
@@ -522,8 +520,8 @@ export default function PatientPage() {
                     </div>
                   )}
                   {Array.isArray(monitoringDraws) && monitoringDraws.length > 0 && (
-                    <div className="text-sm text-gray-600">
-                      <span className="font-medium text-gray-700">Monitoring draws: </span>
+                    <div className="text-sm text-[var(--ink-muted)]">
+                      <span className="font-medium text-[var(--ink)]">Monitoring draws: </span>
                       {monitoringDraws
                         .map((d: any) =>
                           typeof d === "number"
@@ -545,14 +543,14 @@ export default function PatientPage() {
                       </ul>
                     </div>
                   )}
-                  <pre className="text-xs bg-gray-50 border border-gray-100 rounded-lg p-3 overflow-auto max-h-80 text-gray-700">
+                  <pre className="text-xs bg-[var(--muted)] border border-[var(--border)] rounded-lg p-3 overflow-auto max-h-80 text-[var(--ink)]">
                     {JSON.stringify(nof1, null, 2)}
                   </pre>
                 </div>
                   );
                 })()
               ) : (
-                <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-sm text-gray-400">
+                <div className="clinic-panel p-8 text-center text-sm text-[var(--ink-muted)]">
                   Select a compound and generate an N-of-1 protocol.
                 </div>
               )}
