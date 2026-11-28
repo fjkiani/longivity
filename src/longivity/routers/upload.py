@@ -11,6 +11,8 @@ from ..core.deps import CurrentUser, DB
 from ..db.models import BiomarkerPanel, Patient, PanelValue
 from ..services.lab_pdf_parser import parse_lab_pdf
 from ..services.patient_event_service import record_panel_uploaded
+from ..services.test_order_fulfillment import fulfill_open_test_orders
+from ..services.clinical_profile_service import sync_genetics_from_panel
 
 router = APIRouter(prefix="/api/v1/patients", tags=["upload"])
 
@@ -150,6 +152,26 @@ async def upload_lab_pdf(
         drawn_at=panel.drawn_at.isoformat() if panel.drawn_at else "",
         actor_id=current_user.id,
     )
+
+    # Fulfill open TestOrders → write TestOrderResult rows
+    marker_keys = [v.marker_key for v in (panel.values or [])]
+    await fulfill_open_test_orders(
+        db,
+        patient_id=patient_id,
+        clinic_id=current_user.clinic_id,
+        result_panel_id=panel.id,
+        marker_keys=marker_keys,
+        actor_id=current_user.id,
+    )
+
+    # Promote genetics from raw_json onto patient clinical_profile when present
+    p_row = await db.execute(
+        select(Patient).where(Patient.id == patient_id, Patient.clinic_id == current_user.clinic_id)
+    )
+    patient_row = p_row.scalar_one_or_none()
+    if patient_row and panel.raw_json:
+        await sync_genetics_from_panel(patient_row, panel.raw_json, panel_id=panel.id)
+
     await db.commit()
 
     # Trigger background intelligence recompute

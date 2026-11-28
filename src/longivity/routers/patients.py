@@ -2,15 +2,22 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
 
 from ..core.deps import CurrentUser, DB
 from ..db.models import Patient, BiomarkerPanel
+from ..services.clinical_profile_service import (
+    apply_clinical_profile,
+    extract_genetics_from_raw_json,
+    merge_profile_patch,
+    normalize_clinical_profile,
+    sync_genetics_from_panel,
+)
+from ..services.patient_event_service import record_medications_updated
 
 router = APIRouter(prefix="/api/v1/patients", tags=["patients"])
 
@@ -192,3 +199,99 @@ async def delete_patient(patient_id: str, current_user: CurrentUser, db: DB):
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
     patient.is_active = False  # soft delete
+
+
+# ── Clinical profile (medications / wearables / DEXA / nutrition / genetics) ──
+
+class ClinicalProfileUpdate(BaseModel):
+    medications: Optional[list[str]] = None
+    wearables: Optional[dict[str, Any]] = None
+    epigenetic_clocks: Optional[dict[str, Any]] = None
+    clock_records: Optional[list[dict[str, Any]]] = None
+    append_clock: Optional[dict[str, Any]] = None
+    body_comp: Optional[dict[str, Any]] = None
+    active_nutrition_protocol: Optional[Any] = None
+    genetics: Optional[dict[str, Any]] = None
+
+
+async def _load_patient_or_404(patient_id: str, current_user: CurrentUser, db: DB) -> Patient:
+    result = await db.execute(
+        select(Patient).where(
+            Patient.id == patient_id,
+            Patient.clinic_id == current_user.clinic_id,
+            Patient.is_active == True,
+        )
+    )
+    patient = result.scalar_one_or_none()
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    return patient
+
+
+async def _hydrate_genetics_from_panels(patient: Patient, db: DB) -> dict:
+    """Ensure genetics spine is populated from panel raw_json when missing."""
+    profile = normalize_clinical_profile(patient.clinical_profile)
+    if isinstance(profile.get("genetics"), dict) and profile["genetics"]:
+        return profile
+
+    panels_result = await db.execute(
+        select(BiomarkerPanel)
+        .where(BiomarkerPanel.patient_id == patient.id)
+        .order_by(BiomarkerPanel.drawn_at.desc())
+    )
+    for panel in panels_result.scalars().all():
+        genetics = extract_genetics_from_raw_json(panel.raw_json, panel_id=panel.id)
+        if genetics:
+            await sync_genetics_from_panel(patient, panel.raw_json, panel_id=panel.id)
+            profile = normalize_clinical_profile(patient.clinical_profile)
+            break
+    return profile
+
+
+@router.get("/{patient_id}/clinical-profile", response_model=dict)
+async def get_clinical_profile(patient_id: str, current_user: CurrentUser, db: DB):
+    """Return persisted clinical profile; hydrate genetics from panel raw_json if needed."""
+    patient = await _load_patient_or_404(patient_id, current_user, db)
+    profile = await _hydrate_genetics_from_panels(patient, db)
+    return {
+        "patient_id": patient.id,
+        "clinical_profile": profile,
+    }
+
+
+@router.put("/{patient_id}/clinical-profile", response_model=dict)
+async def put_clinical_profile(
+    patient_id: str,
+    body: ClinicalProfileUpdate,
+    current_user: CurrentUser,
+    db: DB,
+):
+    """
+    Persist clinical profile fields (partial merge).
+    Updating medications emits medications_updated and invalidates intelligence_cache.
+    """
+    patient = await _load_patient_or_404(patient_id, current_user, db)
+    patch = body.model_dump(exclude_unset=True)
+    prior = normalize_clinical_profile(patient.clinical_profile)
+    merged = merge_profile_patch(prior, patch)
+    apply_clinical_profile(patient, merged)
+    patient.updated_at = datetime.now(timezone.utc)
+
+    meds_changed = "medications" in patch and list(prior.get("medications") or []) != list(
+        merged.get("medications") or []
+    )
+    if meds_changed:
+        await record_medications_updated(
+            db,
+            patient_id=patient.id,
+            clinic_id=current_user.clinic_id,
+            medications=list(merged.get("medications") or []),
+            actor_id=current_user.id,
+        )
+
+    await db.flush()
+    return {
+        "patient_id": patient.id,
+        "clinical_profile": normalize_clinical_profile(patient.clinical_profile),
+        "medications_updated": meds_changed,
+    }

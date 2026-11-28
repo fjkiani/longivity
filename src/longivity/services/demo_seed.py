@@ -780,7 +780,18 @@ async def _seed_patients_into_clinic(
                 panel=panel,
                 panel_data={**panel_data, "values": values},
             )
+            # Promote structured genetics from panel raw_json onto clinical_profile
+            if panel_data.get("raw_json"):
+                from longivity.services.clinical_profile_service import sync_genetics_from_panel
+
+                await sync_genetics_from_panel(
+                    patient, panel_data.get("raw_json"), panel_id=panel.id
+                )
             last_panel = panel
+
+        await _seed_clinical_profile_examples(
+            patient, last_panel=last_panel, mrn=pdata["mrn"]
+        )
 
         await _record_journey_events(
             db,
@@ -814,6 +825,84 @@ async def _seed_patients_into_clinic(
                 )
 
     return created
+
+
+
+async def _seed_clinical_profile_examples(
+    patient: Patient,
+    *,
+    last_panel: BiomarkerPanel | None,
+    mrn: str,
+) -> None:
+    """Populate meds/wearables/clocks for DEMO-001 and DEMO-005 (backfill-safe)."""
+    from longivity.services.clinical_profile_service import apply_clinical_profile
+
+    if mrn == "DEMO-001":
+        panel_id = last_panel.id if last_panel is not None else None
+        drawn = (
+            last_panel.drawn_at.isoformat()
+            if last_panel is not None and last_panel.drawn_at is not None
+            else "2026-05-15T08:30:00+00:00"
+        )
+        apply_clinical_profile(
+            patient,
+            {
+                "medications": ["metformin", "berberine", "vitamin_d"],
+                "wearables": {
+                    "captured_at": drawn,
+                    "hrv_rmssd": 32.0,
+                    "resting_hr": 72.0,
+                    "sleep_score": 68.0,
+                    "steps": 6200.0,
+                    "vo2max": 34.0,
+                },
+                "epigenetic_clocks": {"grimAge": 61.0, "dunedinPACE": 1.08, "horvath": 59.0},
+                "clock_records": [
+                    {
+                        "captured_at": drawn,
+                        "panel_id": panel_id,
+                        "chronological_age": 58.0,
+                        "phenoage_estimate": 61.2,
+                        "bio_age": 61.2,
+                        "epigenetic": {"grimAge": 61.0, "dunedinPACE": 1.08, "horvath": 59.0},
+                        "source": "demo_seed",
+                    }
+                ],
+            },
+        )
+    elif mrn == "DEMO-005":
+        panel_id = last_panel.id if last_panel is not None else None
+        drawn = (
+            last_panel.drawn_at.isoformat()
+            if last_panel is not None and last_panel.drawn_at is not None
+            else "2026-01-01T00:00:00+00:00"
+        )
+        apply_clinical_profile(
+            patient,
+            {
+                "medications": ["rapamycin", "omega_3"],
+                "wearables": {
+                    "captured_at": drawn,
+                    "hrv_rmssd": 58.0,
+                    "resting_hr": 54.0,
+                    "sleep_score": 86.0,
+                    "steps": 11000.0,
+                    "vo2max": 46.0,
+                },
+                "epigenetic_clocks": {"grimAge": 48.0, "dunedinPACE": 0.88, "horvath": 49.0},
+                "clock_records": [
+                    {
+                        "captured_at": drawn,
+                        "panel_id": panel_id,
+                        "chronological_age": 52.0,
+                        "phenoage_estimate": 48.5,
+                        "bio_age": 48.5,
+                        "epigenetic": {"grimAge": 48.0, "dunedinPACE": 0.88, "horvath": 49.0},
+                        "source": "demo_seed",
+                    }
+                ],
+            },
+        )
 
 
 async def _record_panel_uploaded_event(

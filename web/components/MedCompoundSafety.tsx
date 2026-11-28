@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Panel, precisionApi } from "@/lib/api";
+import { useEffect, useMemo, useState } from "react";
+import { Panel, patientsApi, precisionApi } from "@/lib/api";
 
 const MED_CHIPS = [
   "warfarin",
@@ -56,6 +56,26 @@ export default function MedCompoundSafety({ patientId, age, sex, panel }: Props)
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Record<string, any> | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [persistHint, setPersistHint] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await patientsApi.getClinicalProfile(patientId);
+        const meds = res.clinical_profile?.medications || [];
+        if (!cancelled && meds.length) setSelected(meds);
+      } catch {
+        /* non-blocking */
+      } finally {
+        if (!cancelled) setProfileLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId]);
 
   const biomarkers = useMemo(() => {
     const bio: Record<string, number> = {};
@@ -90,6 +110,10 @@ export default function MedCompoundSafety({ patientId, age, sex, panel }: Props)
         patient_medications: selected,
       };
       if (Object.keys(biomarkers).length) payload.biomarkers = biomarkers;
+      await patientsApi
+        .putClinicalProfile(patientId, { medications: selected })
+        .then(() => setPersistHint("Medications saved to clinical profile"))
+        .catch(() => null);
       const data = await precisionApi.fullAssessment(payload);
       setResult(data);
     } catch (e: any) {
@@ -143,6 +167,12 @@ export default function MedCompoundSafety({ patientId, age, sex, panel }: Props)
           Re-run full assessment with current medications to surface interaction warnings,
           contraindicated compounds, and dose-adjustment flags. RUO — clinician review required.
         </p>
+        {persistHint && (
+          <p className="text-[11px] text-[var(--accent)] mt-1">{persistHint}</p>
+        )}
+        {!profileLoaded && (
+          <p className="text-[11px] text-[var(--ink-muted)] mt-1">Loading saved medications…</p>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">

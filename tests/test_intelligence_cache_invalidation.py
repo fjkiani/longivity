@@ -75,5 +75,6 @@ def test_cache_invalidation_event_types_cover_wave14():
         "assessment_run",
         "test_order_generated",
         "test_order_approved",
+        "medications_updated",
     }
     assert required.issubset(CACHE_INVALIDATION_EVENT_TYPES)
