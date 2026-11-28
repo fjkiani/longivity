@@ -55,6 +55,7 @@ longivity = [
   "resources/longevity/*.json",
   "resources/longevity/*.md",
   "resources/*.json",
+  "resources/benchmark/*.json",
 ]
 
 [tool.pytest.ini_options]

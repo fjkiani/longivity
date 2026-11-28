@@ -186,6 +186,15 @@ def extract_phenoage_marker_values(payload: Dict[str, Any]) -> Tuple[Dict[str, f
             (notes.get("glucose_serum") + "; " if notes.get("glucose_serum") else "")
             + "converted glucose_mg_dl -> mmol/L (/18.018)"
         )
+    if gl is None and L.get("glucose") is not None:
+        raw_g = _coerce_float(L["glucose"])
+        if raw_g is not None:
+            if raw_g > 25:
+                gl = raw_g / 18.016
+                notes["glucose_serum"] = "bare 'glucose' interpreted as mg/dL -> mmol/L (/18.016)"
+            else:
+                gl = raw_g
+                notes["glucose_serum"] = "bare 'glucose' interpreted as mmol/L"
     if gl is not None:
         out["glucose_serum"] = gl
         if gl < 1.5 or gl > 45:

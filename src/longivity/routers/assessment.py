@@ -1,6 +1,7 @@
 """Assessment router — wire existing longevity services to persisted patient panels."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -16,10 +17,149 @@ from ..services.patient_event_service import record_assessment_run
 
 router = APIRouter(prefix="/api/v1/patients", tags=["assessment"])
 
+DEFAULT_COMPOUND_CANDIDATES = [
+    "berberine",
+    "omega_3",
+    "metformin",
+    "vitamin_d3",
+    "coq10",
+    "nad_precursor",
+    "spermidine",
+    "quercetin",
+]
+
+_CANONICAL_PHENOAGE_MARKERS = (
+    "albumin",
+    "creatinine",
+    "glucose_serum",
+    "crp_log",
+    "lymphocyte_percent",
+    "mcv",
+    "rdw",
+    "alkaline_phosphatase",
+    "wbc",
+)
+
+_ACTIVE_HALLMARK_STATUSES = frozenset(
+    {"PRIMARY_DRIVER", "SECONDARY_DRIVER", "ELEVATED", "ACTIVE"}
+)
+_OPTIMAL_HALLMARK_STATUSES = frozenset({"OPTIMAL", "NORMAL", "INACTIVE"})
+
 
 def _panel_to_biomarkers(panel: BiomarkerPanel) -> dict[str, float]:
     """Convert a stored panel's values to the biomarker dict expected by assessment services."""
     return {v.marker_key: v.value for v in (panel.values or [])}
+
+
+def _age_from_dob(dob_str: str | None, at: datetime | None = None) -> int | None:
+    if not dob_str:
+        return None
+    try:
+        dob = datetime.strptime(dob_str, "%Y-%m-%d")
+        ref = at or datetime.now()
+        if ref.tzinfo is not None and dob.tzinfo is None:
+            dob = dob.replace(tzinfo=ref.tzinfo)
+        return ref.year - dob.year - ((ref.month, ref.day) < (dob.month, dob.day))
+    except Exception:
+        return None
+
+
+def _accel_tier_from_estimate(
+    estimate: float | None, acceleration: float | None
+) -> tuple[str, str]:
+    if estimate is None:
+        return "PARTIAL", "Partial Panel"
+    accel = acceleration if acceleration is not None else 0.0
+    if accel <= -2:
+        return "OPTIMAL", "Biologically Younger"
+    if accel <= 2:
+        return "NORMAL", "Age-Concordant"
+    if accel <= 6:
+        return "MODERATE", "Moderate Acceleration"
+    return "ACCELERATED", "Significant Acceleration"
+
+
+def _enrich_assessment_ui_compat(result: dict) -> dict:
+    """Add UI-facing aliases (phenoage_result / hallmark_result / normalized compounds)."""
+    pa = result.get("phenoage_analysis") or {}
+    estimate = pa.get("phenoage_estimate")
+    acceleration = pa.get("age_acceleration")
+    all_components = pa.get("all_components") or []
+    used_keys = {
+        c.get("canonical_key")
+        for c in all_components
+        if isinstance(c, dict) and c.get("canonical_key")
+    }
+    missing = [k for k in _CANONICAL_PHENOAGE_MARKERS if k not in used_keys]
+    components_used = pa.get("components_available")
+    if components_used is None:
+        components_used = len(used_keys)
+    accel_tier, accel_label = _accel_tier_from_estimate(estimate, acceleration)
+
+    result["phenoage_result"] = {
+        "phenoage_estimate": estimate,
+        "estimate": estimate,
+        "phenoage_acceleration": acceleration,
+        "age_acceleration": acceleration,
+        "acceleration": acceleration,
+        "accel_tier": accel_tier,
+        "accel_tier_label": accel_label,
+        "components_used": components_used,
+        "missing_components": missing,
+        "components_available": components_used,
+        "components_total": pa.get("components_total", 9),
+        "completeness_mode": pa.get("completeness_mode"),
+        "all_components": all_components,
+        "top_accelerators": pa.get("top_accelerators") or [],
+    }
+
+    narrative = result.get("hallmark_narrative") or {}
+    hallmarks_activated: list[str] = []
+    hallmark_scores: dict[str, float] = {}
+    summary_bits: list[str] = []
+    for hallmark, payload in narrative.items():
+        if not isinstance(payload, dict):
+            continue
+        status = str(payload.get("status") or "")
+        score = float(payload.get("phenoage_signal") or 0) + float(
+            payload.get("supplementary_signal") or 0
+        )
+        hallmark_scores[hallmark] = round(score, 4)
+        is_active = status in _ACTIVE_HALLMARK_STATUSES or (
+            bool(status) and status not in _OPTIMAL_HALLMARK_STATUSES
+        )
+        if is_active:
+            hallmarks_activated.append(hallmark)
+            expl = payload.get("explanation") or status
+            summary_bits.append(f"{hallmark.replace('_', ' ')}: {expl}")
+
+    result["hallmark_result"] = {
+        "hallmarks_activated": hallmarks_activated,
+        "hallmark_scores": hallmark_scores,
+        "narrative": " ".join(summary_bits) if summary_bits else "",
+    }
+
+    normalized: list[dict[str, Any]] = []
+    for rec in result.get("compound_recommendations") or []:
+        if not isinstance(rec, dict):
+            continue
+        out = dict(rec)
+        compound_id = out.get("compound_id") or out.get("compound")
+        out["compound_id"] = compound_id
+        if out.get("relevance_score") is None:
+            out["relevance_score"] = out.get("overall_relevance")
+        matches = out.get("hallmark_matches") or []
+        if not out.get("hallmarks_targeted"):
+            out["hallmarks_targeted"] = [
+                m.get("hallmark")
+                for m in matches
+                if isinstance(m, dict) and m.get("hallmark")
+            ]
+        if out.get("primary_match") is None and out["hallmarks_targeted"]:
+            out["primary_match"] = out["hallmarks_targeted"][0]
+        normalized.append(out)
+    result["compound_recommendations"] = normalized
+    return result
 
 
 async def _get_patient_or_404(patient_id: str, clinic_id: str, db) -> Patient:
@@ -72,15 +212,7 @@ async def get_patient_assessment(
         )
 
     biomarkers = _panel_to_biomarkers(panel)
-    age = None
-    if patient.date_of_birth:
-        from datetime import datetime
-        try:
-            dob = datetime.strptime(patient.date_of_birth, "%Y-%m-%d")
-            today = datetime.now()
-            age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
-        except Exception:
-            pass
+    age = _age_from_dob(patient.date_of_birth)
 
     payload: dict[str, Any] = {
         "biomarkers": biomarkers,
@@ -88,9 +220,12 @@ async def get_patient_assessment(
         "chronological_age": age,
     }
     if compound_queries:
-        payload["compound_queries"] = [c.strip() for c in compound_queries.split(",")]
+        payload["compound_queries"] = [c.strip() for c in compound_queries.split(",") if c.strip()]
+    else:
+        payload["compound_queries"] = list(DEFAULT_COMPOUND_CANDIDATES)
 
     result = run_longevity_assessment_level0(payload)
+    result = _enrich_assessment_ui_compat(result)
     result["_meta"] = {
         "patient_id": patient_id,
         "panel_id": panel.id,
@@ -102,18 +237,21 @@ async def get_patient_assessment(
     # Record clinical event (side effect on GET — records that assessment was run)
     try:
         pa = result.get("phenoage_result") or result.get("phenoage_analysis") or {}
-        hallmark_narrative = result.get("hallmark_narrative", {})
-        hallmarks_activated = [
-            h for h, v in hallmark_narrative.items()
-            if isinstance(v, dict) and v.get("status") in ("PRIMARY_DRIVER", "SECONDARY_DRIVER")
-        ]
+        hallmark_result = result.get("hallmark_result") or {}
+        hallmarks_activated = hallmark_result.get("hallmarks_activated") or []
+        if not hallmarks_activated:
+            hallmark_narrative = result.get("hallmark_narrative", {})
+            hallmarks_activated = [
+                h for h, v in hallmark_narrative.items()
+                if isinstance(v, dict) and v.get("status") in ("PRIMARY_DRIVER", "SECONDARY_DRIVER")
+            ]
         await record_assessment_run(
             db=db,
             patient_id=patient_id,
             clinic_id=current_user.clinic_id,
             panel_id=panel.id,
-            phenoage_estimate=pa.get("phenoage_estimate"),
-            age_acceleration=pa.get("age_acceleration"),
+            phenoage_estimate=pa.get("phenoage_estimate") if pa.get("phenoage_estimate") is not None else pa.get("estimate"),
+            age_acceleration=pa.get("age_acceleration") if pa.get("age_acceleration") is not None else pa.get("phenoage_acceleration"),
             hallmarks_activated=hallmarks_activated,
             actor_id=current_user.id,
         )
@@ -137,7 +275,7 @@ async def get_patient_longitudinal(
     Returns PhenoAge trajectory, per-marker deltas between consecutive panels,
     and trend direction for each marker.
     """
-    await _get_patient_or_404(patient_id, current_user.clinic_id, db)
+    patient = await _get_patient_or_404(patient_id, current_user.clinic_id, db)
 
     result = await db.execute(
         select(BiomarkerPanel)
@@ -162,19 +300,39 @@ async def get_patient_longitudinal(
             ],
         }
 
-    # Compute PhenoAge for each panel
+    # Compute PhenoAge for each panel (age at draw date)
     phenoage_trajectory = []
     for panel in panels:
         bm = _panel_to_biomarkers(panel)
+        panel_age = _age_from_dob(patient.date_of_birth, panel.drawn_at) or 45
         try:
-            assessment = run_longevity_assessment_level0({"biomarkers": bm})
-            phenoage = assessment.get("phenoage_result", {}).get("phenoage_estimate")
+            assessment = run_longevity_assessment_level0(
+                {
+                    "biomarkers": bm,
+                    "age": panel_age,
+                    "chronological_age": panel_age,
+                }
+            )
+            pa = (
+                assessment.get("phenoage_analysis")
+                or assessment.get("phenoage_result")
+                or {}
+            )
+            phenoage = pa.get("phenoage_estimate")
+            if phenoage is None:
+                phenoage = pa.get("estimate")
+            age_acceleration = pa.get("age_acceleration")
+            if age_acceleration is None:
+                age_acceleration = pa.get("phenoage_acceleration")
         except Exception:
             phenoage = None
+            age_acceleration = None
         phenoage_trajectory.append({
             "panel_id": panel.id,
             "drawn_at": panel.drawn_at.isoformat(),
             "phenoage_estimate": phenoage,
+            "age_acceleration": age_acceleration,
+            "chronological_age": panel_age,
             "biomarkers": bm,
         })
 
@@ -225,19 +383,11 @@ async def get_patient_nof1(
         )
 
     biomarkers = _panel_to_biomarkers(panel)
-    age = None
-    if patient.date_of_birth:
-        from datetime import datetime
-        try:
-            dob = datetime.strptime(patient.date_of_birth, "%Y-%m-%d")
-            today = datetime.now()
-            age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
-        except Exception:
-            age = 45
+    age = _age_from_dob(patient.date_of_birth) or 45
 
     protocol = generate_nof1_protocol(
         patient_id=patient_id,
-        age=age or 45,
+        age=age,
         baseline_biomarkers=biomarkers,
         compound_id=compound_id,
     )
@@ -269,7 +419,11 @@ async def demo_assessment(payload: dict) -> dict:
     compound recommendations, and N-of-1 protocol suggestions.
     """
     try:
+        if not payload.get("compound_queries"):
+            payload = dict(payload)
+            payload["compound_queries"] = list(DEFAULT_COMPOUND_CANDIDATES)
         result = run_longevity_assessment_level0(payload)
+        result = _enrich_assessment_ui_compat(result)
         result["_meta"] = {
             "source": "demo",
             "demo_mode": True,

@@ -98,7 +98,22 @@ export default function PatientPage() {
   const age = patient?.age || 45;
 
   // Build trend data for key markers
-  const trendMarkers = ["albumin", "creatinine", "glucose", "crp", "ldl", "hdl"];
+  const trendMarkers = [
+    "albumin",
+    "creatinine",
+    "glucose",
+    "glucose_mg_dl",
+    "crp",
+    "ldl",
+    "hdl",
+    "hba1c",
+    "fasting_insulin",
+    "triglycerides",
+    "25oh_vitamin_d",
+    "rdw",
+    "lymphocyte_percent",
+    "apob",
+  ];
   const trendData: Record<string, { date: string; value: number }[]> = {};
   [...panels].reverse().forEach((panel) => {
     panel.values.forEach((v) => {

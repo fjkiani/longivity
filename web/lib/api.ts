@@ -91,10 +91,23 @@ export interface Panel {
 
 // ── Assessment ────────────────────────────────────────────────────────────────
 
+export interface MrAnchor {
+  clock?: string;
+  method?: string;
+  p_value?: number | string;
+  direction?: string;
+  citation?: string;
+  doi?: string;
+  pmid?: string | number;
+  note?: string;
+}
+
 export interface Assessment {
   phenoage_result?: {
     phenoage_estimate: number | null;
+    estimate?: number | null;
     phenoage_acceleration: number | null;
+    age_acceleration?: number | null;
     accel_tier: string;
     accel_tier_label: string;
     components_used: number;
@@ -107,11 +120,14 @@ export interface Assessment {
   };
   compound_recommendations?: Array<{
     compound_id: string;
+    compound?: string;
     display_name: string;
     relevance_score: number;
+    overall_relevance?: number;
     evidence_tier: string;
     evidence_tier_label: string;
-    mr_anchor: string | null;
+    dose?: string | null;
+    mr_anchor: MrAnchor | string | null;
     hallmarks_targeted: string[];
   }>;
   _meta?: {
@@ -531,12 +547,19 @@ export const intelligenceApi = {
     return res.json();
   },
 
-  getClinicIntelligence: async (params?: {
+  getClinicIntelligenceEnvelope: async (params?: {
     state?: string;
     min_urgency?: number;
     limit?: number;
     offset?: number;
-  }): Promise<IntelligenceResponse[]> => {
+  }): Promise<{
+    clinic_id?: string;
+    total_patients?: number;
+    offset?: number;
+    limit?: number;
+    state_distribution?: Record<string, number>;
+    patients: IntelligenceResponse[];
+  }> => {
     const token = getToken();
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -548,7 +571,25 @@ export const intelligenceApi = {
     const url = `${getApiBase()}/api/v1/clinic/intelligence${qs.toString() ? "?" + qs.toString() : ""}`;
     const res = await fetch(url, { headers });
     if (!res.ok) throw new Error(`Clinic intelligence fetch failed: ${res.status}`);
-    return res.json();
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      return { patients: data, total_patients: data.length, state_distribution: {} };
+    }
+    return {
+      ...data,
+      patients: Array.isArray(data?.patients) ? data.patients : [],
+    };
+  },
+
+  getClinicIntelligence: async (params?: {
+    state?: string;
+    min_urgency?: number;
+    limit?: number;
+    offset?: number;
+  }): Promise<IntelligenceResponse[]> => {
+    const envelope = await intelligenceApi.getClinicIntelligenceEnvelope(params);
+    const data = envelope as unknown;
+    return Array.isArray(data) ? data : (envelope.patients ?? []);
   },
 
   getPatientTimeline: async (patientId: string): Promise<PatientTimeline> => {
