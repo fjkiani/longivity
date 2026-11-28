@@ -126,7 +126,14 @@ export default function PatientsPage() {
               {loading ? (
                 <div className="py-14 text-center text-sm text-[var(--ink-muted)]">Loading patients…</div>
               ) : error ? (
-                <div className="py-14 text-center text-sm text-[var(--danger)]">{error}</div>
+                <div className="py-14 text-center px-6">
+                  <p className="text-sm text-[var(--danger)] mb-3">{error}</p>
+                  {(error.toLowerCase().includes("session") || error.toLowerCase().includes("401") || error.toLowerCase().includes("recycl")) && (
+                    <Link href="/demo-login" className="text-sm font-semibold text-[var(--accent)] hover:underline">
+                      Re-enter demo →
+                    </Link>
+                  )}
+                </div>
               ) : filtered.length === 0 ? (
                 <div className="py-14 text-center">
                   <p className="text-sm text-[var(--ink-muted)] mb-3">

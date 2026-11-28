@@ -13,7 +13,9 @@ dist/
 # local envs
 .venv/
 venv/
-
+.env
+.env.*
+!.env.example
 
 # Local SQLite fallback runtime DB
 longevity_runtime.db

@@ -25,15 +25,15 @@ export default function DemoBanner() {
         <span className="text-xs text-amber-800 font-semibold">
           Demo Mode — Research Use Only
         </span>
-        <span className="text-xs text-amber-600">
-          · Synthetic data derived from NHANES, LonGenity, MESA, InCHIANTI, BLSA
+        <span className="text-xs text-amber-600 hidden sm:inline">
+          · Synthetic data · free-tier DB may reset — re-enter demo if session dies
         </span>
       </div>
       <a
         href="/demo-login"
-        className="text-xs text-amber-700 hover:text-amber-900 font-medium underline"
+        className="text-xs text-amber-700 hover:text-amber-900 font-medium underline shrink-0"
       >
-        About this demo
+        Re-enter demo
       </a>
     </div>
   );
