@@ -15,6 +15,7 @@ import {
   Patient,
   Panel,
   Assessment,
+  ClinicalProfile,
   HallmarkNarrative,
   LongitudinalDeltaResponse,
   IntelligenceResponse,
@@ -148,6 +149,7 @@ function PatientPageInner() {
   const [nutritionLoading, setNutritionLoading] = useState(false);
   const [dietPreset, setDietPreset] = useState<keyof typeof DIET_PRESETS>("mediterranean");
   const [compoundDetail, setCompoundDetail] = useState<any>(null);
+  const [geneticsSpine, setGeneticsSpine] = useState<ClinicalProfile["genetics"]>(null);
 
   // Hallmark clinical narrative (evidence)
   const [hallmarkEvidence, setHallmarkEvidence] = useState<Record<string, HallmarkNarrative | { offline: true; message: string }>>({});
@@ -272,6 +274,18 @@ function PatientPageInner() {
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    patientsApi
+      .getClinicalProfile(id)
+      .then((res) => {
+        const g = res.clinical_profile?.genetics;
+        if (g) setGeneticsSpine(g);
+        const protocol = res.clinical_profile?.active_nutrition_protocol;
+        const preset = protocol && typeof protocol === "object" ? protocol.preset : null;
+        if (preset && preset in DIET_PRESETS) {
+          setDietPreset(preset as keyof typeof DIET_PRESETS);
+        }
+      })
+      .catch(() => {/* non-blocking */});
     refreshActiveCompounds();
     intelligenceApi
       .getPatientIntelligence(id)
@@ -698,6 +712,34 @@ function PatientPageInner() {
                 </div>
               </div>
             </div>
+
+            {geneticsSpine && (
+              <div className="mt-4 pt-4 border-t border-[var(--border)]">
+                <div className="text-xs text-[var(--ink-muted)] mb-1.5 uppercase tracking-wide">Genetics (profile)</div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  {geneticsSpine.apoe_diplotype && (
+                    <span className="px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-medium">
+                      APOE {String(geneticsSpine.apoe_diplotype)}
+                    </span>
+                  )}
+                  {geneticsSpine.mthfr_status && (
+                    <span className="px-2.5 py-1 rounded-lg bg-[var(--muted)] text-[var(--ink)] font-medium">
+                      MTHFR {String(geneticsSpine.mthfr_status).replace(/_/g, " ")}
+                    </span>
+                  )}
+                  {geneticsSpine.variants && (
+                    <span className="px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]">
+                      {Object.keys(geneticsSpine.variants).length} variants
+                    </span>
+                  )}
+                  {geneticsSpine.dna_repair && (
+                    <span className="px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--ink-muted)]">
+                      DNA repair genes present
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex gap-1 mb-6 clinic-panel p-1 overflow-x-auto">

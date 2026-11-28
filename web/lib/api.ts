@@ -37,6 +37,34 @@ export interface UserResponse {
 
 // ── Patients ──────────────────────────────────────────────────────────────────
 
+/** Persisted clinical spine on Patient.clinical_profile */
+export interface ClinicalProfile {
+  medications: string[];
+  wearables: Record<string, number | string>;
+  epigenetic_clocks: Record<string, number | string>;
+  body_comp: Record<string, number | string>;
+  active_nutrition_protocol: {
+    preset?: string;
+    foods?: string[];
+    [key: string]: unknown;
+  } | null;
+  genetics: {
+    variants?: Record<string, { genotype?: string; gene?: string; [key: string]: unknown }>;
+    apoe_diplotype?: string;
+    mthfr_status?: string;
+    dna_repair?: Record<string, unknown>;
+    patient_genotype?: Record<string, unknown>;
+    source_panel_id?: string;
+    [key: string]: unknown;
+  } | null;
+}
+
+export interface ClinicalProfileResponse {
+  patient_id: string;
+  clinical_profile: ClinicalProfile;
+  medications_updated?: boolean;
+}
+
 export interface Patient {
   id: string;
   clinic_id: string;
@@ -364,6 +392,15 @@ export const patientsApi = {
 
   delete: (id: string) =>
     request<void>(`/api/v1/patients/${id}`, { method: "DELETE" }),
+
+  getClinicalProfile: (id: string) =>
+    request<ClinicalProfileResponse>(`/api/v1/patients/${id}/clinical-profile`),
+
+  putClinicalProfile: (id: string, data: Partial<ClinicalProfile>) =>
+    request<ClinicalProfileResponse>(`/api/v1/patients/${id}/clinical-profile`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
 };
 
 // ── Panels API ────────────────────────────────────────────────────────────────

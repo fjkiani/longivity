@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Panel, precisionApi } from "@/lib/api";
+import { useEffect, useMemo, useState } from "react";
+import { Panel, patientsApi, precisionApi } from "@/lib/api";
 
 const MED_CHIPS = [
   "warfarin",
@@ -56,6 +56,7 @@ export default function MedCompoundSafety({ patientId, age, sex, panel }: Props)
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Record<string, any> | null>(null);
+  const [persistHint, setPersistHint] = useState("");
 
   const biomarkers = useMemo(() => {
     const bio: Record<string, number> = {};
@@ -64,6 +65,24 @@ export default function MedCompoundSafety({ patientId, age, sex, panel }: Props)
     }
     return bio;
   }, [panel]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await patientsApi.getClinicalProfile(patientId);
+        const meds = res.clinical_profile?.medications;
+        if (!cancelled && Array.isArray(meds) && meds.length > 0) {
+          setSelected(meds.map((m) => String(m)));
+        }
+      } catch {
+        /* non-blocking */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId]);
 
   function toggleMed(med: string) {
     setSelected((prev) =>
@@ -81,7 +100,10 @@ export default function MedCompoundSafety({ patientId, age, sex, panel }: Props)
   async function runSafety() {
     setLoading(true);
     setError("");
+    setPersistHint("");
     try {
+      await patientsApi.putClinicalProfile(patientId, { medications: selected });
+      setPersistHint("Saved to clinical profile");
       const payload: Record<string, unknown> = {
         patient_id: patientId,
         age: age ?? undefined,
@@ -143,6 +165,9 @@ export default function MedCompoundSafety({ patientId, age, sex, panel }: Props)
           Re-run full assessment with current medications to surface interaction warnings,
           contraindicated compounds, and dose-adjustment flags. RUO — clinician review required.
         </p>
+        {persistHint && (
+          <p className="text-[11px] text-[var(--accent)] mt-1">{persistHint}</p>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">

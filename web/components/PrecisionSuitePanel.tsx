@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Panel,
   evidenceApi,
+  patientsApi,
   precisionApi,
   CancerRiskSummary,
 } from "@/lib/api";
@@ -255,6 +256,59 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
     setSbp(lipidDefaults.systolic_bp);
   }, [lipidDefaults]);
 
+
+  // Hydrate wearables / clocks / DEXA / genetics from clinical_profile
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await patientsApi.getClinicalProfile(patientId);
+        const cp = res.clinical_profile;
+        if (cancelled || !cp) return;
+        if (cp.wearables && Object.keys(cp.wearables).length) {
+          const nums: Record<string, number> = {};
+          for (const [k, v] of Object.entries(cp.wearables)) {
+            const n = Number(v);
+            if (Number.isFinite(n)) nums[k] = n;
+          }
+          if (Object.keys(nums).length) setWearMetrics(nums);
+        }
+        if (cp.epigenetic_clocks && Object.keys(cp.epigenetic_clocks).length) {
+          const nums: Record<string, number> = {};
+          for (const [k, v] of Object.entries(cp.epigenetic_clocks)) {
+            const n = Number(v);
+            if (Number.isFinite(n)) nums[k] = n;
+          }
+          if (Object.keys(nums).length) setClockValues(nums);
+        }
+        if (cp.body_comp && Object.keys(cp.body_comp).length) {
+          const nums: Record<string, number> = {};
+          for (const [k, v] of Object.entries(cp.body_comp)) {
+            const n = Number(v);
+            if (Number.isFinite(n)) nums[k] = n;
+          }
+          if (Object.keys(nums).length) setBodyComp(nums);
+        }
+        const g = cp.genetics;
+        if (g?.variants && typeof g.variants === "object") {
+          const rows: VariantRow[] = Object.entries(g.variants).map(([rsid, meta]) => ({
+            rsid,
+            genotype: String((meta as { genotype?: string })?.genotype || ""),
+          }));
+          if (rows.some((r) => r.genotype)) setVariants(rows);
+        }
+        if (g?.patient_genotype && typeof g.patient_genotype === "object") {
+          setPatientGenotype(g.patient_genotype as Record<string, Record<string, string>>);
+        }
+      } catch {
+        /* non-blocking */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId]);
+
   async function runAscvd() {
     setAscvdLoading(true);
     setAscvdError("");
@@ -285,6 +339,7 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
     setEpiLoading(true);
     setEpiError("");
     try {
+      await patientsApi.putClinicalProfile(patientId, { epigenetic_clocks: clockValues }).catch(() => null);
       const result = await precisionApi.epigeneticClock({
         clock_values: clockValues,
         chronological_age: epiAge,
@@ -302,6 +357,7 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
     setWearLoading(true);
     setWearError("");
     try {
+      await patientsApi.putClinicalProfile(patientId, { wearables: wearMetrics }).catch(() => null);
       const result = await precisionApi.wearableIntegration({
         wearable_data: wearMetrics,
         patient_id: patientId,
@@ -319,11 +375,23 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
     setGenoLoading(true);
     setGenoError("");
     try {
+      const variantDict = variantsToDict(variants);
+      await patientsApi
+        .putClinicalProfile(patientId, {
+          body_comp: bodyComp,
+          genetics: {
+            variants: variantDict,
+            ...(Object.keys(patientGenotype).length
+              ? { patient_genotype: patientGenotype }
+              : {}),
+          },
+        })
+        .catch(() => null);
       const payload: Record<string, unknown> = {
         patient_id: patientId,
         age: chronoAge,
         sex: sexCode,
-        variants: variantsToDict(variants),
+        variants: variantDict,
         body_composition: bodyComp,
       };
       if (Object.keys(patientGenotype).length > 0) {
