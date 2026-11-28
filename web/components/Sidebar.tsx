@@ -3,10 +3,27 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { clearAuth, getUser } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import Logo from "@/components/ui/logo";
 
 const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: "⊞" },
-  { href: "/patients", label: "Patients", icon: "👥" },
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 018.25 20.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+      </svg>
+    ),
+  },
+  {
+    href: "/patients",
+    label: "Patients",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+      </svg>
+    ),
+  },
 ];
 
 export default function Sidebar() {
@@ -20,49 +37,36 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="w-56 bg-white border-r border-gray-200 flex flex-col h-screen sticky top-0">
-      {/* Logo */}
-      <div className="px-4 py-5 border-b border-gray-100">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 bg-green-600 rounded-md flex items-center justify-center">
-            <span className="text-white font-bold text-xs">L</span>
-          </div>
-          <span className="font-semibold text-gray-900 text-sm">Longevity</span>
-        </div>
-        <p className="text-xs text-gray-400 mt-0.5 ml-9">Longevity Platform</p>
+    <aside className="w-56 bg-[var(--surface-elevated)] border-r border-[var(--border)] flex flex-col h-screen sticky top-0 shrink-0">
+      <div className="px-4 py-5 border-b border-[var(--border)]">
+        <Logo size="sm" href="/dashboard" />
+        <p className="text-[11px] text-[var(--ink-muted)] mt-1.5 ml-9 tracking-wide">Clinic workspace</p>
       </div>
-
-      {/* Nav */}
-      <nav className="flex-1 px-3 py-4 space-y-1">
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors",
-              pathname === item.href || pathname.startsWith(item.href + "/")
-                ? "bg-green-50 text-green-700 font-medium"
-                : "text-gray-600 hover:bg-gray-50"
-            )}
-          >
-            <span className="text-base">{item.icon}</span>
-            {item.label}
-          </Link>
-        ))}
+      <nav className="flex-1 px-3 py-4 space-y-0.5">
+        {navItems.map((item) => {
+          const active = pathname === item.href || pathname.startsWith(item.href + "/");
+          return (
+            <Link key={item.href} href={item.href}
+              className={cn(
+                "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors",
+                active
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)] font-semibold"
+                  : "text-[var(--ink-muted)] hover:bg-[var(--muted)] hover:text-[var(--ink)]"
+              )}
+            >
+              <span className={active ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"}>{item.icon}</span>
+              {item.label}
+            </Link>
+          );
+        })}
       </nav>
-
-      {/* User */}
-      <div className="px-3 py-4 border-t border-gray-100">
+      <div className="px-3 py-4 border-t border-[var(--border)]">
         <div className="px-3 py-2 mb-1">
-          <p className="text-xs font-medium text-gray-900 truncate">
-            {user?.full_name || user?.email || "Clinician"}
-          </p>
-          <p className="text-xs text-gray-400 truncate">{user?.email}</p>
+          <p className="text-xs font-semibold text-[var(--ink)] truncate">{user?.full_name || user?.email || "Clinician"}</p>
+          <p className="text-xs text-[var(--ink-muted)] truncate">{user?.email}</p>
         </div>
-        <button
-          onClick={handleLogout}
-          className="w-full text-left px-3 py-2 text-sm text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-        >
+        <button onClick={handleLogout}
+          className="w-full text-left px-3 py-2 text-sm text-[var(--ink-muted)] hover:text-[var(--danger)] hover:bg-red-50 rounded-lg transition-colors">
           Sign out
         </button>
       </div>

@@ -22,34 +22,27 @@ function StepBadge({ n, color }: { n: number; color: string }) {
 
 export default function HowItWorksPage() {
   return (
-    <div className="bg-white text-gray-900">
+    <div className="bg-[var(--surface)] text-[var(--ink)]">
 
-      {/* ── Hero ─────────────────────────────────────────────────────────────── */}
-      <section className="pt-36 pb-20 px-6 text-center">
-        <div className="max-w-3xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gray-100 border border-gray-200 text-gray-600 text-sm font-bold mb-8">
-            Interactive · Source-Verified · No Mocked Data
-          </div>
-          <h1 className="text-4xl md:text-6xl font-black text-gray-900 leading-tight mb-6 tracking-tight">
-            See the Machine Run
-          </h1>
-          <p className="text-xl text-gray-500 font-medium leading-relaxed mb-10">
-            Six transformations turn raw biomarker values into one ranked clinical action.
-            Every demo below is live — drag the sliders, click the states, watch the output change.
+      <section className="relative pt-32 pb-16 px-6 text-center overflow-hidden atmosphere-mesh">
+        <div className="atmosphere-noise absolute inset-0" aria-hidden="true" />
+        <div className="relative z-10 max-w-3xl mx-auto">
+          <p className="font-display text-sm font-semibold tracking-wide text-[var(--accent)] mb-4">
+            Longevity · Interactive pipeline
           </p>
-          {/* Pipeline overview */}
-          <div className="flex items-center justify-center gap-1 flex-wrap text-sm font-bold">
-            {[
-              { n: 1, label: "Normalize", color: "bg-emerald-100 text-emerald-700" },
-              { n: 2, label: "Score", color: "bg-blue-100 text-blue-700" },
-              { n: 3, label: "Map", color: "bg-violet-100 text-violet-700" },
-              { n: 4, label: "Detect", color: "bg-sky-100 text-sky-700" },
-              { n: 5, label: "Route", color: "bg-orange-100 text-orange-700" },
-              { n: 6, label: "Recommend", color: "bg-rose-100 text-rose-700" },
-            ].map((s, i, arr) => (
-              <span key={s.n} className="flex items-center gap-1">
-                <span className={`px-3 py-1.5 rounded-full ${s.color}`}>{s.n}. {s.label}</span>
-                {i < arr.length - 1 && <span className="text-gray-300">→</span>}
+          <h1 className="font-display text-3xl md:text-5xl font-semibold text-[var(--ink)] leading-tight mb-5 tracking-tight">
+            See the machine run
+          </h1>
+          <p className="text-base md:text-lg text-[var(--ink-muted)] font-medium leading-relaxed mb-8 max-w-2xl mx-auto">
+            Six transformations turn raw biomarker values into one ranked clinical action.
+            Drag the sliders, click the states, watch the output change.
+          </p>
+          <div className="flex items-center justify-center gap-2 flex-wrap text-xs font-semibold text-[var(--ink-muted)]">
+            {["Normalize", "Score", "Map", "Detect", "Route", "Recommend"].map((label, i, arr) => (
+              <span key={label} className="flex items-center gap-2">
+                <span className="text-[var(--accent)]">{i + 1}.</span>
+                {label}
+                {i < arr.length - 1 && <span className="text-[var(--border-strong)]" aria-hidden>→</span>}
               </span>
             ))}
           </div>
