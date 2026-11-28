@@ -230,3 +230,19 @@ async def record_compound_stopped(
         actor_id=actor_id,
         source="clinician",
     )
+
+
+async def record_medications_updated(
+    db: AsyncSession,
+    patient_id: str,
+    clinic_id: str,
+    medications: list[str],
+    actor_id: Optional[str] = None,
+) -> PatientEvent:
+    return await record_event(
+        db, patient_id, clinic_id,
+        event_type="medications_updated",
+        payload={"medications": list(medications), "count": len(medications)},
+        actor_id=actor_id,
+        source="clinician" if actor_id else "system",
+    )

@@ -780,6 +780,13 @@ async def _seed_patients_into_clinic(
                 panel=panel,
                 panel_data={**panel_data, "values": values},
             )
+            # Promote structured genetics from panel raw_json onto clinical_profile
+            if panel_data.get("raw_json"):
+                from longivity.services.clinical_profile_service import sync_genetics_from_panel
+
+                await sync_genetics_from_panel(
+                    patient, panel_data.get("raw_json"), panel_id=panel.id
+                )
             last_panel = panel
 
         await _record_journey_events(

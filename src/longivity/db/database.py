@@ -132,6 +132,21 @@ async def ensure_runtime_engine():
         return DATABASE_URL
 
 
+def _ensure_patient_clinical_profile_column(connection) -> None:
+    """Idempotent ADD COLUMN for existing DBs (create_all does not alter)."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(connection)
+    if "patients" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("patients")}
+    if "clinical_profile" in cols:
+        return
+    # JSON affinity works for both SQLite and Postgres here
+    connection.execute(text("ALTER TABLE patients ADD COLUMN clinical_profile JSON"))
+    logger.info("Added patients.clinical_profile column")
+
+
 @asynccontextmanager
 async def lifespan_db():
     """Create all tables on startup (idempotent) after ensuring a live engine."""
@@ -140,5 +155,6 @@ async def lifespan_db():
 
     async with engine.begin() as conn:
         await conn.run_sync(ModelBase.metadata.create_all)
+        await conn.run_sync(_ensure_patient_clinical_profile_column)
     yield
     await engine.dispose()
