@@ -552,7 +552,7 @@ function PatientPageInner() {
     { key: "precision", label: "Precision Clocks" },
     { key: "trends", label: "Trends" },
     { key: "nof1", label: "N-of-1 Trial" },
-    { key: "agent", label: "Multi-Agent" },
+    { key: "agent", label: "Clinical Pipeline" },
     { key: "nutrition", label: "Nutrition" },
   ];
 
@@ -1373,7 +1373,7 @@ function PatientPageInner() {
               <div className="clinic-panel p-4">
                 <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
                   <div>
-                    <h3 className="text-sm font-semibold text-[var(--ink)]">Multi-Agent Assessment</h3>
+                    <h3 className="text-sm font-semibold text-[var(--ink)]">Clinical Pipeline Assessment</h3>
                     <p className="text-xs text-[var(--ink-muted)] mt-1">
                       6-agent LangGraph pipeline on <code className="font-mono">/api/v1/longevity/agent/assess</code>.
                       Uses latest panel biomarkers + age/sex + optional wearables.
@@ -1394,7 +1394,7 @@ function PatientPageInner() {
                       disabled={agentLoading}
                       className="bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-sm font-semibold px-4 py-2 rounded-lg"
                     >
-                      {agentLoading ? "Running…" : "Run Multi-Agent"}
+                      {agentLoading ? "Running…" : "Run Clinical Pipeline"}
                     </button>
                   </div>
                 </div>
@@ -1410,7 +1410,7 @@ function PatientPageInner() {
               )}
 
               {agentLoading && (
-                <ClinicMessage loading title="Running multi-agent pipeline…" body="biomarker → genetics → cardiovascular → longitudinal → gaps → report." />
+                <ClinicMessage loading title="Running clinical pipeline…" body="biomarker → genetics → cardiovascular → longitudinal → gaps → report." />
               )}
 
               {agentResult && !agentLoading && (

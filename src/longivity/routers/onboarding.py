@@ -10,7 +10,6 @@ Endpoints:
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Literal
@@ -22,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.deps import CurrentUser, DB
 from ..db.models import (
-    BiomarkerPanel, Clinic, OnboardingJob, PanelValue, Patient
+    BiomarkerPanel, Clinic, OnboardingJob, Patient
 )
 
 logger = logging.getLogger("longivity.onboarding")
@@ -66,97 +65,15 @@ class ChecklistResponse(BaseModel):
     steps: list[dict]
 
 
-# ── Demo patient seed data ────────────────────────────────────────────────────
-# 3 archetypes: T2D (Marcus), CVD (Robert), Centenarian (James)
-# Biomarker values validated against production PhenoAge engine (PMID 29676998)
-
-DEMO_SEED_PATIENTS = [
-    {
-        "first_name": "Marcus",
-        "last_name": "T. (Demo)",
-        "date_of_birth": "1968-03-15",
-        "sex": "male",
-        "mrn": "ONBOARD-001",
-        "notes": "Demo: T2D archetype. PhenoAge 73.6yr (+15.6yr acceleration). Metformin MR_VALIDATED.",
-        "panel": {
-            "drawn_at": "2026-01-15T08:00:00Z",
-            "source": "manual",
-            "lab_name": "Demo Lab",
-            "notes": "Onboarding demo panel — T2D archetype",
-            "values": [
-                {"marker_key": "albumin",              "value": 4.0,  "unit": "g/dL",    "ref_low": 3.5,  "ref_high": 5.0,  "flag": None},
-                {"marker_key": "creatinine",           "value": 1.1,  "unit": "mg/dL",   "ref_low": 0.7,  "ref_high": 1.3,  "flag": None},
-                {"marker_key": "glucose_mg_dl",        "value": 142.0,"unit": "mg/dL",   "ref_low": 70,   "ref_high": 99,   "flag": "H"},
-                {"marker_key": "crp",                  "value": 4.8,  "unit": "mg/L",    "ref_low": 0,    "ref_high": 3.0,  "flag": "H"},
-                {"marker_key": "lymphocyte_percent",   "value": 21.0, "unit": "%",       "ref_low": 20,   "ref_high": 40,   "flag": None},
-                {"marker_key": "mcv",                  "value": 94.0, "unit": "fL",      "ref_low": 80,   "ref_high": 100,  "flag": None},
-                {"marker_key": "rdw",                  "value": 15.2, "unit": "%",       "ref_low": 11.5, "ref_high": 14.5, "flag": "H"},
-                {"marker_key": "alkaline_phosphatase", "value": 95.0, "unit": "U/L",     "ref_low": 44,   "ref_high": 147,  "flag": None},
-                {"marker_key": "wbc",                  "value": 9.2,  "unit": "10^3/uL", "ref_low": 4.5,  "ref_high": 11.0, "flag": None},
-            ],
-        },
-    },
-    {
-        "first_name": "Robert",
-        "last_name": "C. (Demo)",
-        "date_of_birth": "1963-07-22",
-        "sex": "male",
-        "mrn": "ONBOARD-002",
-        "notes": "Demo: CVD archetype. PhenoAge 81.5yr (+18.5yr acceleration). Omega-3 MR_VALIDATED.",
-        "panel": {
-            "drawn_at": "2026-01-15T08:00:00Z",
-            "source": "manual",
-            "lab_name": "Demo Lab",
-            "notes": "Onboarding demo panel — CVD archetype",
-            "values": [
-                {"marker_key": "albumin",              "value": 3.9,  "unit": "g/dL",    "ref_low": 3.5,  "ref_high": 5.0,  "flag": None},
-                {"marker_key": "creatinine",           "value": 1.3,  "unit": "mg/dL",   "ref_low": 0.7,  "ref_high": 1.3,  "flag": None},
-                {"marker_key": "glucose_mg_dl",        "value": 118.0,"unit": "mg/dL",   "ref_low": 70,   "ref_high": 99,   "flag": "H"},
-                {"marker_key": "crp",                  "value": 6.2,  "unit": "mg/L",    "ref_low": 0,    "ref_high": 3.0,  "flag": "H"},
-                {"marker_key": "lymphocyte_percent",   "value": 19.0, "unit": "%",       "ref_low": 20,   "ref_high": 40,   "flag": "L"},
-                {"marker_key": "mcv",                  "value": 96.0, "unit": "fL",      "ref_low": 80,   "ref_high": 100,  "flag": None},
-                {"marker_key": "rdw",                  "value": 15.8, "unit": "%",       "ref_low": 11.5, "ref_high": 14.5, "flag": "H"},
-                {"marker_key": "alkaline_phosphatase", "value": 105.0,"unit": "U/L",     "ref_low": 44,   "ref_high": 147,  "flag": None},
-                {"marker_key": "wbc",                  "value": 10.1, "unit": "10^3/uL", "ref_low": 4.5,  "ref_high": 11.0, "flag": None},
-            ],
-        },
-    },
-    {
-        "first_name": "James",
-        "last_name": "L. (Demo)",
-        "date_of_birth": "1958-11-03",
-        "sex": "male",
-        "mrn": "ONBOARD-003",
-        "notes": "Demo: Centenarian archetype. PhenoAge 48.2yr (−19.8yr acceleration). All wearables OPTIMAL.",
-        "panel": {
-            "drawn_at": "2026-01-15T08:00:00Z",
-            "source": "manual",
-            "lab_name": "Demo Lab",
-            "notes": "Onboarding demo panel — centenarian archetype",
-            "values": [
-                {"marker_key": "albumin",              "value": 4.7,  "unit": "g/dL",    "ref_low": 3.5,  "ref_high": 5.0,  "flag": None},
-                {"marker_key": "creatinine",           "value": 0.82, "unit": "mg/dL",   "ref_low": 0.7,  "ref_high": 1.3,  "flag": None},
-                {"marker_key": "glucose_mg_dl",        "value": 84.0, "unit": "mg/dL",   "ref_low": 70,   "ref_high": 99,   "flag": None},
-                {"marker_key": "crp",                  "value": 0.2,  "unit": "mg/L",    "ref_low": 0,    "ref_high": 3.0,  "flag": None},
-                {"marker_key": "lymphocyte_percent",   "value": 34.0, "unit": "%",       "ref_low": 20,   "ref_high": 40,   "flag": None},
-                {"marker_key": "mcv",                  "value": 87.0, "unit": "fL",      "ref_low": 80,   "ref_high": 100,  "flag": None},
-                {"marker_key": "rdw",                  "value": 12.1, "unit": "%",       "ref_low": 11.5, "ref_high": 14.5, "flag": None},
-                {"marker_key": "alkaline_phosphatase", "value": 50.0, "unit": "U/L",     "ref_low": 44,   "ref_high": 147,  "flag": None},
-                {"marker_key": "wbc",                  "value": 4.9,  "unit": "10^3/uL", "ref_low": 4.5,  "ref_high": 11.0, "flag": None},
-            ],
-        },
-    },
-]
-
-
 # ── Background seeding task ───────────────────────────────────────────────────
 
-async def _seed_demo_patients(job_id: str, clinic_id: str, db: AsyncSession) -> None:
+async def _seed_demo_patients(job_id: str, clinic_id: str) -> None:
     """
-    Background task: create 3 demo patients + biomarker panels for a new clinic.
-    Updates OnboardingJob.status as it progresses.
+    Background task: seed DEMO_PATIENTS via demo_seed (panels + PatientEvents).
+    Single source of truth — no duplicate 3-patient onboarding seed.
     """
     from ..db.database import AsyncSessionLocal
+    from ..services.demo_seed import DEMO_PATIENTS, seed_demo_patients_for_clinic
 
     async with AsyncSessionLocal() as session:
         try:
@@ -164,49 +81,13 @@ async def _seed_demo_patients(job_id: str, clinic_id: str, db: AsyncSession) -> 
             if not job:
                 return
 
-            patients_created = 0
-            for profile in DEMO_SEED_PATIENTS:
-                patient = Patient(
-                    clinic_id=clinic_id,
-                    first_name=profile["first_name"],
-                    last_name=profile["last_name"],
-                    date_of_birth=profile["date_of_birth"],
-                    sex=profile["sex"],
-                    mrn=profile["mrn"],
-                    notes=profile["notes"],
-                )
-                session.add(patient)
-                await session.flush()
-
-                panel_data = profile["panel"]
-                panel = BiomarkerPanel(
-                    patient_id=patient.id,
-                    drawn_at=datetime.fromisoformat(panel_data["drawn_at"].replace("Z", "+00:00")),
-                    source=panel_data["source"],
-                    lab_name=panel_data["lab_name"],
-                    notes=panel_data["notes"],
-                )
-                session.add(panel)
-                await session.flush()
-
-                for v in panel_data["values"]:
-                    bv = PanelValue(
-                        panel_id=panel.id,
-                        marker_key=v["marker_key"],
-                        marker_display=v.get("marker_display", v["marker_key"].replace("_", " ").title()),
-                        value=v["value"],
-                        unit=v.get("unit"),
-                        ref_low=v.get("ref_low"),
-                        ref_high=v.get("ref_high"),
-                        flag=v.get("flag"),
-                    )
-                    session.add(bv)
-
-                patients_created += 1
-                job.patients_created = patients_created
-                await session.commit()
-                await asyncio.sleep(0.5)
-
+            result = await seed_demo_patients_for_clinic(
+                clinic_id,
+                db=session,
+                reset=False,
+                compute_intelligence=True,
+            )
+            job.patients_created = int(result.get("created") or result.get("patient_count") or 0)
             job.status = "complete"
             job.completed_at = datetime.now(timezone.utc)
 
@@ -215,7 +96,11 @@ async def _seed_demo_patients(job_id: str, clinic_id: str, db: AsyncSession) -> 
                 clinic.plan = job.plan
 
             await session.commit()
-            logger.info(f"Onboarding complete: clinic={clinic_id}, patients={patients_created}")
+            logger.info(
+                "Onboarding complete: clinic=%s, patients=%s (via demo_seed)",
+                clinic_id,
+                job.patients_created,
+            )
 
         except Exception as e:
             logger.error(f"Onboarding seeding failed: {e}")
@@ -239,7 +124,7 @@ async def start_onboarding(
     db: DB,
 ):
     """
-    Trigger async clinic onboarding. Seeds 3 demo patients if seed_demo=True.
+    Trigger async clinic onboarding. Seeds DEMO_PATIENTS if seed_demo=True.
     Call immediately after POST /api/v1/auth/register.
     Poll GET /api/v1/onboarding/{id}/status for progress.
     """
@@ -261,14 +146,16 @@ async def start_onboarding(
     await db.refresh(job)
 
     if body.seed_demo:
-        background_tasks.add_task(_seed_demo_patients, job.id, current_user.clinic_id, db)
+        background_tasks.add_task(_seed_demo_patients, job.id, current_user.clinic_id)
+
+    from ..services.demo_seed import DEMO_PATIENTS
 
     return OnboardingStartResponse(
         onboarding_id=job.id,
         status=job.status,
         eta_seconds=30 if body.seed_demo else 0,
         message=(
-            "Seeding 3 demo patients (Marcus T2D, Robert CVD, James centenarian). Poll /status for progress."
+            f"Seeding {len(DEMO_PATIENTS)} demo patients via demo_seed (panels + PatientEvents). Poll /status for progress."
             if body.seed_demo else
             "Onboarding started without demo patients."
         ),
@@ -282,6 +169,8 @@ async def get_onboarding_status(
     db: DB,
 ):
     """Poll onboarding progress. Returns status: seeding | complete | failed."""
+    from ..services.demo_seed import DEMO_PATIENTS
+
     job = await db.get(OnboardingJob, onboarding_id)
     if not job:
         raise HTTPException(status_code=404, detail="Onboarding job not found")
@@ -289,8 +178,9 @@ async def get_onboarding_status(
     if job.clinic_id != current_user.clinic_id:
         raise HTTPException(status_code=403, detail="Not your onboarding job")
 
+    n = len(DEMO_PATIENTS)
     next_step_map = {
-        "seeding": f"Seeding demo patients ({job.patients_created}/3 created). Refresh in 5 seconds.",
+        "seeding": f"Seeding demo patients ({job.patients_created}/{n} created). Refresh in 5 seconds.",
         "complete": "Onboarding complete. Visit /dashboard to see your patients.",
         "failed": f"Seeding failed: {job.error}. Contact support@longivity.ai.",
     }
@@ -405,7 +295,7 @@ async def _build_checklist(clinic_id: str, db: AsyncSession) -> list[dict]:
         {
             "id": "first_order",
             "label": "Generate a test order",
-            "description": "Let the AI agent recommend the next lab panel.",
+            "description": "Let the Panel Gap Engine recommend the next lab panel.",
             "completed": order_count > 0,
             "count": order_count,
         },

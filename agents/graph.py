@@ -1,5 +1,5 @@
 """
-LangGraph state machine for the longivity multi-agent longevity assessment pipeline.
+LangGraph state machine for the longivity clinical pipeline longevity assessment.
 
 Graph topology:
   biomarker_agent

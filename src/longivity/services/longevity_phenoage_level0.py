@@ -44,7 +44,7 @@ ALBUMIN_GDL_TO_GL = 10.0
 
 
 def _normalize_biomarker_keys(bio: Dict[str, Any]) -> Dict[str, Any]:
-    """Case/spacing-insensitive key map for lab payloads (e.g. RDW_percent, hsCRP_mg_l)."""
+    """Case/spacing-insensitive key map + registry alias expansion for lab payloads."""
     out: Dict[str, Any] = {}
     if not isinstance(bio, dict):
         return out
@@ -52,7 +52,12 @@ def _normalize_biomarker_keys(bio: Dict[str, Any]) -> Dict[str, Any]:
         nk = str(k).strip().replace("-", "_").replace("/", "_").lower()
         if nk not in out:
             out[nk] = v
-    return out
+    try:
+        from longivity.services.marker_alias_normalizer import expand_aliases_for_engines
+
+        return expand_aliases_for_engines(out)
+    except Exception:
+        return out
 
 
 def _load_phenoage_coefficients() -> Dict[str, Any]:

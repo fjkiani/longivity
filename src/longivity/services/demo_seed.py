@@ -27,8 +27,8 @@ logger = logging.getLogger(__name__)
 # coverage=high pads tier_1 markers to ≥80% so states past DATA_INCOMPLETE are reachable.
 DEMO_JOURNEYS: dict[str, dict] = {
     "DEMO-001": {
-        # Pre-diabetes with incomplete panel → DATA_INCOMPLETE
-        "coverage": "partial",
+        # High tier-1 coverage, assessment never run → ASSESSMENT_PENDING
+        "coverage": "high",
         "events": [],
         "drive_hallmarks": False,
     },
@@ -39,8 +39,8 @@ DEMO_JOURNEYS: dict[str, dict] = {
         "drive_hallmarks": False,
     },
     "DEMO-003": {
-        # Full tier-1 coverage, assessment never run → ASSESSMENT_PENDING
-        "coverage": "high",
+        # CVD clinical outliers (LDL/ApoB) preserved — escalations keep DATA_INCOMPLETE
+        "coverage": "partial",
         "events": [],
         "drive_hallmarks": False,
     },
@@ -65,8 +65,8 @@ DEMO_JOURNEYS: dict[str, dict] = {
 }
 
 
-# Registry keys that match escalation_rules.json — keep below trigger thresholds
-# so high-coverage patients can leave DATA_INCOMPLETE.
+# Registry keys that match escalation_rules.json — used ONLY to fill missing
+# tier_1 slots. Existing clinical values (e.g. DEMO-003 LDL/ApoB) are preserved.
 _SAFE_ESCALATION_VALUES: dict[str, float] = {
     "glucose": 90.0,
     "fasting_glucose": 90.0,
@@ -90,20 +90,43 @@ _SAFE_ESCALATION_VALUES: dict[str, float] = {
     "cea": 1.0,
     "ca_125": 20.0,
     "ferritin_inflam": 80.0,
-    "25oh_vitamin_d": 40.0,
+    "lymphocyte_pct": 28.0,
+    "alp": 70.0,
+    # Hormone floors (ESC-022/023 trigger below 400/300)
+    "testosterone_total": 450.0,
+    "free_testosterone": 10.0,
+    "estradiol": 40.0,
 }
 
-# Demo-style PhenoAge aliases (do not match ESC trigger keys) — drive hallmarks.
-_PHENOAGE_DRIVER_VALUES: dict[str, float] = {
-    "glucose_mg_dl": 130.0,
-    "crp": 6.0,
-    "rdw": 16.5,
-    "lymphocyte_percent": 15.0,
-    "wbc": 10.5,
-    "alkaline_phosphatase": 120.0,
-    "mcv": 98.0,
+# Registry-keyed hallmark drivers (no dual alias padding).
+# Keep glucose/hscrp below escalation thresholds so high-coverage patients can
+# leave DATA_INCOMPLETE while PhenoAge hallmarks still fire on CBC/ALP/RDW.
+_HALLMARK_DRIVER_VALUES: dict[str, float] = {
+    "glucose": 95.0,       # ESC-001 triggers at >100
+    "hscrp": 1.5,          # ESC-014 triggers at >3.0
+    "rdw": 17.0,
+    "lymphocyte_pct": 12.0,
+    "wbc": 11.5,
+    "alp": 140.0,
+    "mcv": 100.0,
     "creatinine": 1.15,
+    "albumin": 3.7,
 }
+
+
+def _canonicalize_panel_values(values: list[dict]) -> list[dict]:
+    """Collapse DEMO aliases onto registry marker_key (one value per canonical key)."""
+    from longivity.services.marker_alias_normalizer import canonical_marker_key
+
+    by_key: dict[str, dict] = {}
+    for v in values:
+        raw = dict(v)
+        key = canonical_marker_key(str(raw.get("marker_key") or ""))
+        raw["marker_key"] = key
+        # Prefer first write; later duplicates of the same canonical key drop
+        if key not in by_key:
+            by_key[key] = raw
+    return list(by_key.values())
 
 
 def _tier1_pad_values(
@@ -113,15 +136,25 @@ def _tier1_pad_values(
     drive_hallmarks: bool = False,
 ) -> list[dict]:
     """
-    Build a ≥80% tier_1 panel with zero escalation triggers.
+    Ensure ≥80% tier_1 coverage for high-coverage journeys.
 
-    When drive_hallmarks=True, keep elevated demo-style PhenoAge aliases
-    (glucose_mg_dl/crp/rdw/…) so assessment yields PRIMARY/SECONDARY drivers
-    without tripping registry-keyed escalation rules.
+    - Canonicalize aliases first (glucose_mg_dl→glucose, crp→hscrp, …).
+    - Fill missing tier_1 slots with safe (non-escalating) values only.
+    - Neutralize all escalations so the patient can leave DATA_INCOMPLETE.
+      (DEMO-003 keeps elevated LDL/ApoB via coverage=partial — never padded.)
+    - When drive_hallmarks=True, elevate registry hallmark drivers in-place
+      (no dual healthy-hscrp + sick-crp padding).
     """
     from longivity.services.biomarker_registry_service import get_all_markers
 
-    by_key: dict[str, dict] = {v["marker_key"]: dict(v) for v in existing_values}
+    by_key: dict[str, dict] = {
+        v["marker_key"]: dict(v) for v in _canonicalize_panel_values(existing_values)
+    }
+    # CVD phenotype markers must survive neutralization when pad is invoked
+    # (DEMO-003 LDL 168 / ApoB 115). Routine escalators (glucose/hscrp) still clear
+    # so high-coverage journeys can leave DATA_INCOMPLETE.
+    _PRESERVE_OUTLIERS = frozenset({"ldl_c", "apob"})
+    preserved_outliers = {k for k in by_key if k in _PRESERVE_OUTLIERS}
 
     for m in get_all_markers():
         if m.get("ordering_tier") != "tier_1":
@@ -135,6 +168,9 @@ def _tier1_pad_values(
                 continue
             if sex.lower() == "female" and domain == "hormones_male":
                 continue
+        # Fill missing only — never invent dual alias keys alongside canonical ones
+        if key in by_key:
+            continue
         if key in _SAFE_ESCALATION_VALUES:
             value = _SAFE_ESCALATION_VALUES[key]
         else:
@@ -165,24 +201,8 @@ def _tier1_pad_values(
             "flag": None,
         }
 
-    # Neutralize known safe overrides first.
-    for key, value in _SAFE_ESCALATION_VALUES.items():
-        if key in by_key:
-            by_key[key]["value"] = value
-
-    if drive_hallmarks:
-        for key, value in _PHENOAGE_DRIVER_VALUES.items():
-            prev = by_key.get(key) or {
-                "marker_key": key,
-                "marker_display": key,
-                "unit": None,
-                "ref_low": None,
-                "ref_high": None,
-                "flag": "H",
-            }
-            by_key[key] = {**prev, "value": value, "marker_key": key}
-
-    # Sweep remaining escalation triggers (e.g. omega3_index, testosterone_total).
+    # High-coverage journeys clear escalations on non-outlier keys so states can
+    # progress past DATA_INCOMPLETE. DEMO-003 LDL/ApoB are never rewritten here.
     try:
         import json
         from pathlib import Path
@@ -193,14 +213,14 @@ def _tier1_pad_values(
         )
         raw = json.loads(rules_path.read_text())
         rules = raw if isinstance(raw, list) else raw.get("rules", [])
-        for _ in range(6):
+        for _ in range(8):
             latest = {k: float(v["value"]) for k, v in by_key.items()}
             triggered = apply_escalation_rules(latest, set(latest)).get("triggered_rules") or []
             if not triggered:
                 break
             for rule in triggered:
                 mk = rule.get("trigger_marker")
-                if not mk:
+                if not mk or mk in preserved_outliers:
                     continue
                 op = None
                 thr = None
@@ -210,12 +230,23 @@ def _tier1_pad_values(
                         thr = r.get("condition_threshold")
                         break
                 if thr is None:
+                    # Fall back to safe table when rule threshold is null
+                    if mk in _SAFE_ESCALATION_VALUES:
+                        prev = by_key.get(mk) or {"marker_key": mk, "marker_display": mk}
+                        by_key[mk] = {**prev, "value": _SAFE_ESCALATION_VALUES[mk], "marker_key": mk}
                     continue
                 thr_f = float(thr)
                 if op == "lt":
                     new_val = thr_f + max(1.0, abs(thr_f) * 0.1)
                 else:
                     new_val = thr_f - max(0.05, abs(thr_f) * 0.05)
+                # Prefer explicit safe table when available (avoids oscillation)
+                if mk in _SAFE_ESCALATION_VALUES:
+                    safe = _SAFE_ESCALATION_VALUES[mk]
+                    if op == "lt" and safe > thr_f:
+                        new_val = safe
+                    elif op != "lt" and safe < thr_f:
+                        new_val = safe
                 prev = by_key.get(mk) or {
                     "marker_key": mk,
                     "marker_display": mk,
@@ -227,6 +258,19 @@ def _tier1_pad_values(
                 by_key[mk] = {**prev, "value": new_val, "marker_key": mk}
     except Exception as e:
         logger.warning("Escalation neutralization failed: %s", e)
+
+    # Apply hallmark drivers AFTER neutralization (values stay below ESC thresholds).
+    if drive_hallmarks:
+        for key, value in _HALLMARK_DRIVER_VALUES.items():
+            prev = by_key.get(key) or {
+                "marker_key": key,
+                "marker_display": key,
+                "unit": None,
+                "ref_low": None,
+                "ref_high": None,
+                "flag": "H",
+            }
+            by_key[key] = {**prev, "value": value, "marker_key": key, "flag": "H"}
 
     return list(by_key.values())
 
@@ -650,6 +694,128 @@ DEMO_PATIENTS = [
 # ── Async seed logic ──────────────────────────────────────────────────────────
 
 
+async def _seed_patients_into_clinic(
+    db: AsyncSession,
+    clinic: Clinic,
+    *,
+    reset: bool = False,
+    dry_run: bool = False,
+    compute_intelligence: bool = True,
+) -> int:
+    """
+    Seed DEMO_PATIENTS (+ journeys / PatientEvents) into an existing clinic.
+    Shared by seed_demo_data and onboarding — one source of truth.
+    Returns number of patients created.
+    """
+    created = 0
+    for pdata in DEMO_PATIENTS:
+        result = await db.execute(
+            select(Patient).where(
+                Patient.clinic_id == clinic.id,
+                Patient.mrn == pdata["mrn"],
+            )
+        )
+        existing = result.scalar_one_or_none()
+        if existing and not reset:
+            continue
+        if existing and reset:
+            await _wipe_patient_graph(db, existing)
+            await db.flush()
+
+        if dry_run:
+            continue
+
+        patient = Patient(
+            clinic_id=clinic.id,
+            mrn=pdata["mrn"],
+            first_name=pdata["first_name"],
+            last_name=pdata["last_name"],
+            date_of_birth=pdata["date_of_birth"],
+            sex=pdata["sex"],
+            notes=pdata["notes"],
+        )
+        db.add(patient)
+        await db.flush()
+
+        journey = DEMO_JOURNEYS.get(pdata["mrn"], {"coverage": "partial", "events": []})
+        last_panel: BiomarkerPanel | None = None
+        panels_data = list(pdata["panels"])
+        for idx, panel_data in enumerate(panels_data):
+            values = _canonicalize_panel_values(list(panel_data["values"]))
+            if journey.get("coverage") == "high" and idx == len(panels_data) - 1:
+                values = _tier1_pad_values(
+                    values,
+                    pdata.get("sex"),
+                    drive_hallmarks=bool(journey.get("drive_hallmarks")),
+                )
+
+            panel = BiomarkerPanel(
+                patient_id=patient.id,
+                drawn_at=datetime.fromisoformat(panel_data["drawn_at"].replace("Z", "+00:00")),
+                source=panel_data.get("source", "manual"),
+                lab_name=panel_data.get("lab_name"),
+                notes=panel_data.get("notes"),
+                raw_json=panel_data.get("raw_json"),
+            )
+            db.add(panel)
+            await db.flush()
+            for v in values:
+                db.add(
+                    PanelValue(
+                        panel_id=panel.id,
+                        marker_key=v["marker_key"],
+                        marker_display=v.get("marker_display"),
+                        value=v["value"],
+                        unit=v.get("unit"),
+                        ref_low=v.get("ref_low"),
+                        ref_high=v.get("ref_high"),
+                        flag=v.get("flag"),
+                    )
+                )
+            await db.flush()
+            await _record_panel_uploaded_event(
+                db,
+                patient_id=patient.id,
+                clinic_id=clinic.id,
+                panel=panel,
+                panel_data={**panel_data, "values": values},
+            )
+            last_panel = panel
+
+        await _record_journey_events(
+            db,
+            patient=patient,
+            clinic_id=clinic.id,
+            last_panel=last_panel,
+            journey=journey,
+        )
+        created += 1
+
+    if not dry_run and compute_intelligence:
+        await db.flush()
+        result = await db.execute(
+            select(Patient).where(
+                Patient.clinic_id == clinic.id,
+                Patient.mrn.like(f"{DEMO_MRN_PREFIX}%"),
+            )
+        )
+        seeded_patients = result.scalars().all()
+        from longivity.services.patient_intelligence_service import (
+            compute_patient_intelligence,
+        )
+        for patient in seeded_patients:
+            try:
+                await compute_patient_intelligence(patient, db, force_refresh=True)
+            except Exception as e:
+                logger.warning(
+                    "Intelligence computation failed for %s: %s",
+                    patient.mrn,
+                    e,
+                )
+
+    return created
+
+
 async def _record_panel_uploaded_event(
     db: AsyncSession,
     *,
@@ -753,113 +919,13 @@ async def seed_demo_data(
             user.clinic_id = clinic.id
             user.is_active = True
 
-        created = 0
-        for pdata in DEMO_PATIENTS:
-            result = await db.execute(
-                select(Patient).where(
-                    Patient.clinic_id == clinic.id,
-                    Patient.mrn == pdata["mrn"],
-                )
-            )
-            existing = result.scalar_one_or_none()
-            if existing and not reset:
-                continue
-            if existing and reset:
-                await _wipe_patient_graph(db, existing)
-                await db.flush()
-
-            if dry_run:
-                continue
-
-            patient = Patient(
-                clinic_id=clinic.id,
-                mrn=pdata["mrn"],
-                first_name=pdata["first_name"],
-                last_name=pdata["last_name"],
-                date_of_birth=pdata["date_of_birth"],
-                sex=pdata["sex"],
-                notes=pdata["notes"],
-            )
-            db.add(patient)
-            await db.flush()
-
-            journey = DEMO_JOURNEYS.get(pdata["mrn"], {"coverage": "partial", "events": []})
-            last_panel: BiomarkerPanel | None = None
-            panels_data = list(pdata["panels"])
-            for idx, panel_data in enumerate(panels_data):
-                values = list(panel_data["values"])
-                # Replace latest panel for high-coverage archetypes (≥80% tier_1, 0 escalations).
-                if journey.get("coverage") == "high" and idx == len(panels_data) - 1:
-                    values = _tier1_pad_values(
-                        values,
-                        pdata.get("sex"),
-                        drive_hallmarks=bool(journey.get("drive_hallmarks")),
-                    )
-
-                panel = BiomarkerPanel(
-                    patient_id=patient.id,
-                    drawn_at=datetime.fromisoformat(panel_data["drawn_at"].replace("Z", "+00:00")),
-                    source=panel_data.get("source", "manual"),
-                    lab_name=panel_data.get("lab_name"),
-                    notes=panel_data.get("notes"),
-                    raw_json=panel_data.get("raw_json"),
-                )
-                db.add(panel)
-                await db.flush()
-                for v in values:
-                    db.add(
-                        PanelValue(
-                            panel_id=panel.id,
-                            marker_key=v["marker_key"],
-                            marker_display=v.get("marker_display"),
-                            value=v["value"],
-                            unit=v.get("unit"),
-                            ref_low=v.get("ref_low"),
-                            ref_high=v.get("ref_high"),
-                            flag=v.get("flag"),
-                        )
-                    )
-                await db.flush()
-                await _record_panel_uploaded_event(
-                    db,
-                    patient_id=patient.id,
-                    clinic_id=clinic.id,
-                    panel=panel,
-                    panel_data={**panel_data, "values": values},
-                )
-                last_panel = panel
-
-            await _record_journey_events(
-                db,
-                patient=patient,
-                clinic_id=clinic.id,
-                last_panel=last_panel,
-                journey=journey,
-            )
-            created += 1
-
-        # After all patients/panels seeded, refresh intelligence for every demo patient
-        if not dry_run and compute_intelligence and clinic is not None:
-            await db.flush()
-            result = await db.execute(
-                select(Patient).where(
-                    Patient.clinic_id == clinic.id,
-                    Patient.mrn.like(f"{DEMO_MRN_PREFIX}%"),
-                )
-            )
-            seeded_patients = result.scalars().all()
-            from longivity.services.patient_intelligence_service import (
-                compute_patient_intelligence,
-            )
-            for patient in seeded_patients:
-                try:
-                    await compute_patient_intelligence(patient, db, force_refresh=True)
-                except Exception as e:
-                    logger.warning(
-                        "Intelligence computation failed for %s: %s",
-                        patient.mrn,
-                        e,
-                    )
+        created = await _seed_patients_into_clinic(
+            db,
+            clinic,
+            reset=reset,
+            dry_run=dry_run,
+            compute_intelligence=compute_intelligence,
+        )
 
         if not dry_run:
             await db.commit()
@@ -878,6 +944,49 @@ async def seed_demo_data(
             "email": DEMO_EMAIL,
             "password": DEMO_PASSWORD,
             "clinic": DEMO_CLINIC_NAME,
+        }
+    finally:
+        if owns_session:
+            await db.close()
+
+
+async def seed_demo_patients_for_clinic(
+    clinic_id: str,
+    *,
+    db: Optional[AsyncSession] = None,
+    reset: bool = False,
+    compute_intelligence: bool = True,
+) -> dict:
+    """
+    Seed canonical DEMO_PATIENTS (+ PatientEvents) into an existing clinic.
+    Used by onboarding — replaces the old duplicate 3-patient seed.
+    """
+    owns_session = db is None
+    if owns_session:
+        db = _session_factory()()
+    try:
+        clinic = await db.get(Clinic, clinic_id)
+        if not clinic:
+            raise ValueError(f"Clinic not found: {clinic_id}")
+        created = await _seed_patients_into_clinic(
+            db,
+            clinic,
+            reset=reset,
+            dry_run=False,
+            compute_intelligence=compute_intelligence,
+        )
+        await db.commit()
+        result = await db.execute(
+            select(func.count()).select_from(Patient).where(
+                Patient.clinic_id == clinic.id,
+                Patient.mrn.like(f"{DEMO_MRN_PREFIX}%"),
+            )
+        )
+        count = int(result.scalar() or 0)
+        return {
+            "clinic_id": clinic.id,
+            "patient_count": count,
+            "created": created,
         }
     finally:
         if owns_session:

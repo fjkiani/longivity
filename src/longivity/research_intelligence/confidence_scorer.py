@@ -87,42 +87,30 @@ NUMERIC_BIOMARKER_THRESHOLDS: Dict[str, Tuple[float, str]] = {
     "HEMOGLOBIN":      (12.0,  "below"),   # <12 g/dL = anemia
     "PLATELET":        (150.0, "below"),   # <150 K/µL = thrombocytopenia
     "WBC":             (11.0,  "above"),   # >11 K/µL = leukocytosis
-    "CA125":           (35.0,  "above"),   # >35 U/mL = elevated (ovarian cancer marker)
-    "CEA":             (5.0,   "above"),   # >5 ng/mL = elevated (colorectal marker)
-    "AFP":             (10.0,  "above"),   # >10 ng/mL = elevated (liver marker)
-    "TMB":             (10.0,  "above"),   # >10 mut/Mb = TMB-high (immunotherapy)
+    "HSCRP":           (3.0,   "above"),   # >3.0 mg/L = elevated systemic inflammation
+    "CRP":             (3.0,   "above"),   # alias for hsCRP
     "GLUCOSE":         (100.0, "above"),   # alias for fasting glucose
     "BLOOD_GLUCOSE":   (100.0, "above"),   # alias
+    "HOMA_IR":         (2.5,   "above"),   # >2.5 = insulin resistance
+    "PHENOAGE_ACCEL":  (5.0,   "above"),   # >5 yr acceleration
 }
 
 # ── Biomarker → mechanism keyword map (ALL KEYS UPPERCASE) ───────────────────
 # v2 bug: keys were mixed-case ("HbA1c") but lookup used .upper() ("HBAIC") → no match
 # v3 fix: all keys are UPPERCASE
 BIOMARKER_MECHANISM_MAP: Dict[str, List[str]] = {
-    "HRD":             ["dna repair", "brca", "parp", "nrf2", "hdac", "homologous recombination"],
-    "BRCA2":           ["dna repair", "brca", "nrf2", "hdac"],
-    "BRCA1":           ["dna repair", "brca", "nrf2"],
-    "TMB":             ["immune", "pd-l1", "checkpoint", "inflammation"],
     "CRP":             ["inflammation", "nf-kb", "cox-2", "il-6", "tnf"],
+    "HSCRP":           ["inflammation", "nf-kb", "cox-2", "il-6", "tnf"],
     "HBA1C":           ["glucose", "insulin", "ampk", "glut", "mtor"],
     "FASTING_GLUCOSE": ["glucose", "insulin", "ampk", "glut"],
     "GLUCOSE":         ["glucose", "insulin", "ampk", "glut"],
+    "HOMA_IR":         ["insulin", "ampk", "mtor", "glucose"],
     "LDL":             ["ldl", "statin", "cholesterol", "oxidative"],
-    "PSA":             ["androgen", "ar", "testosterone"],
-    "CA125":           ["ovarian", "brca", "parp", "nrf2"],
-    "CEA":             ["colorectal", "kras", "vegf", "egfr"],
-    "EGFR":            ["egfr", "tyrosine kinase", "pi3k"],
-    "HER2":            ["her2", "erbb2", "trastuzumab", "pi3k"],
-    "ER":              ["estrogen", "aromatase", "er", "tamoxifen"],
-    "PR":              ["progesterone", "pr", "hormone"],
-    "KRAS":            ["kras", "ras", "mapk", "mek", "erk"],
-    "BRAF":            ["braf", "mapk", "mek", "erk"],
-    "MSI":             ["mismatch repair", "mmr", "immune", "checkpoint"],
-    "MSS":             ["mismatch repair", "mmr"],
-    "PD_L1":           ["pd-l1", "immune", "checkpoint", "immunotherapy"],
-    "ALK":             ["alk", "tyrosine kinase", "crizotinib"],
-    "ROS1":            ["ros1", "tyrosine kinase"],
-    "NTRK":            ["ntrk", "trk", "tyrosine kinase"],
+    "APOB":            ["apob", "ldl", "atherosclerosis", "cholesterol"],
+    "IL6":             ["inflammation", "il-6", "nf-kb", "senescence"],
+    "ALBUMIN":         ["nutrition", "frailty", "aging"],
+    "RDW":             ["hematologic aging", "inflammation", "senescence"],
+    "VITAMIN_D_25OH":  ["vdr", "vitamin d", "inflammation", "immunity"],
 }
 
 
@@ -498,14 +486,14 @@ class ConfidenceScorer:
 
         # Disease-specific pathway keywords
         disease_pathway_map: Dict[str, List[str]] = {
-            "ovarian": ["brca", "hrd", "parp", "nrf2", "hdac", "platinum", "vdr", "dna repair"],
-            "breast":  ["her2", "er", "pr", "brca", "pi3k", "cdk4", "aromatase"],
-            "colorectal": ["mss", "msi", "kras", "braf", "vegf", "egfr", "wnt"],
+            "aging": ["nad", "nmn", "sirt1", "mtor", "ampk", "telomere", "senescence", "mitophagy"],
+            "longevity": ["nad", "nmn", "sirt1", "mtor", "ampk", "autophagy"],
+            "mitochondrial": ["mitochondria", "mitophagy", "ros", "coq10", "nad"],
+            "senescence": ["senolytic", "p16", "sas", "inflammation", "il-6"],
             "diabetes": ["ampk", "mtor", "glut", "insulin", "hba1c", "glucose", "pi3k"],
-            "rheumatoid": ["nf-kb", "tnf", "il-6", "cox-2", "jak", "stat3"],
-            "parkinson": ["dopamine", "nac", "ros", "mitochondria", "alpha-synuclein", "nrf2"],
-            "cardiovascular": ["coq10", "statins", "ldl", "oxidative", "mitochondria"],
-            "aging": ["nad", "nmn", "sirt1", "mtor", "ampk", "telomere"],
+            "metabolic": ["ampk", "mtor", "insulin", "glucose", "lipid"],
+            "cardiovascular": ["coq10", "statins", "ldl", "oxidative", "mitochondria", "apob"],
+            "inflammation": ["nf-kb", "il-6", "crp", "cox-2", "tnf"],
         }
 
         # Find matching disease keywords
@@ -516,12 +504,12 @@ class ConfidenceScorer:
 
         # Add biomarker-derived keywords (lowercase for matching)
         biomarker_keyword_map = {
-            "hrd":    ["brca", "parp", "dna repair", "homologous recombination", "nrf2"],
-            "brca2":  ["brca", "dna repair", "nrf2", "hdac"],
-            "brca1":  ["brca", "dna repair", "nrf2"],
             "hba1c":  ["glucose", "insulin", "ampk", "glut"],
-            "tmb":    ["immune", "pd-l1", "msi", "checkpoint"],
+            "glucose": ["glucose", "insulin", "ampk", "glut"],
+            "hscrp":  ["inflammation", "nf-kb", "cox-2", "il-6"],
             "crp":    ["inflammation", "nf-kb", "cox-2", "il-6"],
+            "il6":    ["inflammation", "il-6", "senescence"],
+            "rdw":    ["senescence", "inflammation", "hematologic aging"],
         }
         for bk in biomarker_keys:
             for bk_key, kws in biomarker_keyword_map.items():

@@ -13,15 +13,22 @@ from .llm_provider.llm_abstract import get_llm_provider, LLMProvider, LLMRespons
 
 logger = logging.getLogger(__name__)
 
-# Global flag to indicate if LLM is available
-LLM_AVAILABLE = True
-try:
-    _prov = get_llm_provider()
-    LLM_AVAILABLE = _prov.is_available()
-except Exception:
-    LLM_AVAILABLE = False
-if not LLM_AVAILABLE:
-    logger.warning("LLM services are not available. Please check API keys and configurations.")
+# Lazy availability — avoid import-time provider probes.
+LLM_AVAILABLE: Optional[bool] = None
+
+
+def _resolve_llm_available() -> bool:
+    global LLM_AVAILABLE
+    if LLM_AVAILABLE is None:
+        try:
+            LLM_AVAILABLE = get_llm_provider().is_available()
+        except Exception:
+            LLM_AVAILABLE = False
+        if not LLM_AVAILABLE:
+            logger.warning(
+                "LLM services are not available. Please check API keys and configurations."
+            )
+    return bool(LLM_AVAILABLE)
 
 
 class ResearchSynthesisEngine:
@@ -31,7 +38,7 @@ class ResearchSynthesisEngine:
     
     def __init__(self):
         self.llm_provider = None
-        if LLM_AVAILABLE:
+        if _resolve_llm_available():
             try:
                 # Use LLM abstraction layer (defaults to Cohere)
                 provider_str = os.getenv("DEFAULT_LLM_PROVIDER", LLMProvider.OPENROUTER.value)

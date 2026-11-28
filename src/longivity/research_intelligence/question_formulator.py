@@ -10,13 +10,25 @@ from typing import Dict, List, Optional, Any
 
 logger = logging.getLogger(__name__)
 
-try:
-    from .llm_provider.llm_abstract import get_llm_provider
+def _llm_available() -> bool:
+    """Lazy probe — avoid import-time freezes from provider init."""
+    try:
+        from .llm_provider.llm_abstract import get_llm_provider
 
-    _p = get_llm_provider()
-    LLM_AVAILABLE = _p.is_available()
-except Exception:
-    LLM_AVAILABLE = False
+        return get_llm_provider().is_available()
+    except Exception:
+        return False
+
+
+# Tests may patch this. None = not probed yet (lazy).
+LLM_AVAILABLE: Optional[bool] = None
+
+
+def _resolve_llm_available() -> bool:
+    global LLM_AVAILABLE
+    if LLM_AVAILABLE is None:
+        LLM_AVAILABLE = _llm_available()
+    return bool(LLM_AVAILABLE)
 
 
 class ResearchQuestionFormulator:
@@ -26,7 +38,7 @@ class ResearchQuestionFormulator:
     
     def __init__(self):
         self.llm = None
-        if LLM_AVAILABLE:
+        if _resolve_llm_available():
             try:
                 from .llm_provider.llm_abstract import get_llm_provider
 
@@ -44,16 +56,16 @@ class ResearchQuestionFormulator:
         """
         Decompose question into structured research plan.
         
-        Input: "How do purple potatoes help with ovarian cancer?"
+        Input: "What is the evidence for urolithin A and mitochondrial aging?"
         
         Output:
         {
             "primary_question": "...",
             "entities": {
-                "compound": "purple potatoes",
-                "active_compounds": ["anthocyanins", "cyanidin"],
-                "disease": "ovarian cancer",
-                "mechanisms_of_interest": ["angiogenesis", "inflammation"]
+                "compound": "urolithin A",
+                "active_compounds": ["urolithin A"],
+                "disease": "aging",
+                "mechanisms_of_interest": ["mitophagy", "mitochondrial dysfunction"]
             },
             "sub_questions": [...],
             "portal_queries": {
@@ -167,14 +179,14 @@ Return JSON only:
         question_lower = question.lower()
         question_original = question
 
-        # Common compound patterns (specific compounds first)
+        # Common compound patterns (longevity compounds first)
         compound_patterns = [
-            r"(berberine|metformin|rapamycin|spermidine|folate)",
+            r"(berberine|metformin|rapamycin|spermidine|folate|urolithin\s*a|nmn|nr)",
             r"(vitamin\s+[A-Z0-9]+)",
             r"(omega[\s\-]?3|fish\s+oil)",
             r"(green\s+tea|EGCG)",
             r"(curcumin|turmeric)",
-            r"(BRCA1|BRCA2|BRCA)",
+            r"(fisetin|quercetin|resveratrol|coenzyme\s*q10|coq10)",
         ]
 
         if not compound:
@@ -245,49 +257,38 @@ Return JSON only:
         # Clean up compound name
         compound = compound.strip().title() if compound else "unknown"
         
-        # Normalize disease names for PubMed (remove abbreviations, expand common terms)
+        # Normalize disease / aging topic names for PubMed
         disease_normalized = disease
         disease_mappings = {
-            "ovarian cancer hgs": "ovarian cancer",
-            "ovarian_cancer_hgs": "ovarian cancer",
-            "breast cancer": "breast cancer",
-            "breast_cancer": "breast cancer",
-            "general cancer": "cancer",
-            "general_cancer": "cancer",
+            "aging longevity": "aging",
+            "aging_longevity": "aging",
+            "biological aging": "aging",
+            "mitochondrial dysfunction": "mitochondrial aging",
+            "nutrient sensing": "nutrient sensing aging",
+            "cellular senescence": "cellular senescence",
         }
-        
+
         if disease.lower() in disease_mappings:
             disease_normalized = disease_mappings[disease.lower()]
-        elif "cancer" in disease.lower():
-            # Extract main cancer type (e.g., "ovarian cancer" from "ovarian cancer hgs")
-            parts = disease.lower().split()
-            if "cancer" in parts:
-                cancer_idx = parts.index("cancer")
-                disease_normalized = " ".join(parts[:cancer_idx + 1])
-        
-        # Build better PubMed queries with normalized disease names
+        elif not disease_normalized or disease_normalized.lower() in ("unknown", ""):
+            disease_normalized = "aging"
+
         pubmed_queries = [
-            f'"{compound}" AND {disease_normalized}',
+            f'"{compound}" AND ({disease_normalized} OR aging OR longevity)',
             f"{compound} AND {disease_normalized}",
+            f"{compound} AND aging AND longevity",
         ]
-        
-        # Add cancer-specific query if disease is cancer-related
-        if "cancer" in disease_normalized.lower():
-            pubmed_queries.append(f"{compound} AND cancer")
-        
-        # Add broader query without quotes for better matching
-        pubmed_queries.append(f"{compound} AND ({disease_normalized} OR cancer)")
-        
+
         return {
             "primary_question": question,
             "entities": {
                 "compound": compound,
-                "disease": disease,
+                "disease": disease_normalized,
                 "mechanisms_of_interest": []
             },
             "sub_questions": [
-                f"What mechanisms does {compound} target?",
-                f"What evidence exists for {compound} in {disease}?"
+                f"What mechanisms does {compound} target in aging?",
+                f"What evidence exists for {compound} and {disease_normalized}?"
             ],
             "portal_queries": {
                 "pubmed": pubmed_queries

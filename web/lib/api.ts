@@ -1118,7 +1118,7 @@ export const onboardingApi = {
   },
 };
 
-// ── Multi-Agent Assessment API ────────────────────────────────────────────────
+// ── Clinical Pipeline Assessment API ──────────────────────────────────────────
 
 export interface AgentAssessRequest {
   patient_id?: string;

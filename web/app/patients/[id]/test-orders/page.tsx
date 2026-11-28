@@ -105,7 +105,7 @@ export default function TestOrdersPage() {
             <div>
               <h1 className="font-display text-xl font-semibold text-[var(--ink)]">Test Orders</h1>
               <p className="text-sm text-[var(--ink-muted)] mt-0.5">
-                Agent-driven lab test ordering — gap detection, hallmark mapping, escalation rules
+                Panel Gap Engine — gap detection, hallmark mapping, escalation rules
               </p>
             </div>
             {view !== "review" && (

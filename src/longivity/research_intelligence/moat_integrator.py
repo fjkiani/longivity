@@ -311,7 +311,7 @@ class MOATIntegrator:
         
         current_drug_class = context.get("current_drug_class")
         treatment_line = context.get("treatment_line", 1)
-        disease = context.get("disease", "ovarian")  # Default to ovarian
+        disease = context.get("disease") or "aging"
         
         if not current_drug_class or not mechanisms:
             return []
@@ -490,7 +490,7 @@ class MOATIntegrator:
                 pathway_scores=sae_pathway_scores,
                 tumor_context=tumor_context,
                 treatment_history=context.get("treatment_history", []),
-                ca125_intelligence=context.get("ca125_intelligence")
+                biomarker_intelligence=context.get("biomarker_intelligence"),
             )
             
             return {
