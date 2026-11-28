@@ -231,7 +231,10 @@ async def agentic_assess(body: AgenticAssessRequest) -> Dict[str, Any]:
     except ImportError as e:
         raise HTTPException(
             status_code=503,
-            detail=f"Clinical pipeline not available: {e}. Install langgraph>=0.2.0.",
+            detail=(
+                f"Clinical pipeline not available: {e}. "
+                "Install the clinical pipeline package to enable /agent/assess."
+            ),
         )
 
     run_id = str(uuid.uuid4())

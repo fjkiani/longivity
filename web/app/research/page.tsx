@@ -289,17 +289,22 @@ export default function ResearchCopilotPage() {
               <section className="clinic-panel p-4 space-y-4">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
-                    {(typeof result.synthesis_title === "string" && result.synthesis_title) ||
-                      (result.evidence_tier === "NON_SYNTHESIZED"
+                    {(typeof result.synthesis_title === "string" &&
+                      result.synthesis_title &&
+                      result.synthesis_title !== "Synthesis" &&
+                      result.synthesis_title) ||
+                      (result.evidence_tier === "NON_SYNTHESIZED" || result.abstract_digest
                         ? "PubMed Abstract Digest (No LLM)"
-                        : "Synthesis")}
+                        : "Evidence brief")}
                   </h2>
                   <span
                     className={`text-xs px-2 py-0.5 rounded-full border font-medium ${tierTone(
                       String(result.evidence_tier || "")
                     )}`}
                   >
-                    {result.evidence_tier || "UNKNOWN"}
+                    {result.evidence_tier === "NON_SYNTHESIZED"
+                      ? "Digest (not scored)"
+                      : result.evidence_tier || "UNKNOWN"}
                   </span>
                 </div>
 

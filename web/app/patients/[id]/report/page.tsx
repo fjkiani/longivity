@@ -16,11 +16,12 @@ import {
   MrAnchor,
   IntelligenceResponse,
   TimelineEvent,
+  ClinicalProfile,
 } from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
 import Sidebar from "@/components/Sidebar";
 import ClinicMessage, { isUnauthorizedMessage } from "@/components/ClinicMessage";
-import { formatDate } from "@/lib/utils";
+import { evidenceTierLabel, formatDate } from "@/lib/utils";
 
 type DoseObject = {
   range_mg?: string;
@@ -113,6 +114,7 @@ export default function ClinicalReportPage() {
   const [cardioRisk, setCardioRisk] = useState<Record<string, any> | null>(null);
   const [fullAssessment, setFullAssessment] = useState<Record<string, any> | null>(null);
   const [intel, setIntel] = useState<IntelligenceResponse | null>(null);
+  const [clinicalProfile, setClinicalProfile] = useState<ClinicalProfile | null>(null);
   const [activeCompounds, setActiveCompounds] = useState<Array<{ id: string; label: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -130,13 +132,15 @@ export default function ClinicalReportPage() {
       assessmentApi.getLongitudinal(id).catch(() => null),
       intelligenceApi.getPatientIntelligence(id).catch(() => null),
       timelineApi.getTimeline(id).catch(() => null),
+      patientsApi.getClinicalProfile(id).catch(() => null),
     ])
-      .then(async ([p, pnls, a, l, intelRes, timeline]) => {
+      .then(async ([p, pnls, a, l, intelRes, timeline, profileRes]) => {
         setPatient(p);
         setPanels(pnls);
         setAssessment(a);
         setLongitudinal(l);
         setIntel(intelRes);
+        setClinicalProfile(profileRes?.clinical_profile ?? null);
         setActiveCompounds(activeCompoundsFromTimeline(timeline?.events || []));
 
         const latest = pnls[0] || null;
@@ -350,6 +354,79 @@ export default function ClinicalReportPage() {
                 )}
               </div>
             </div>
+          </section>
+
+          <section className="report-section mb-10">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink)] mb-3">
+              Clinical Profile
+            </h2>
+            <p className="text-sm text-[var(--ink-muted)] mb-4">
+              Medications, wearables, and epigenetic clocks from the patient clinical spine.
+            </p>
+            {clinicalProfile ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
+                <div>
+                  <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                    Medications
+                  </div>
+                  {(clinicalProfile.medications || []).length > 0 ? (
+                    <ul className="space-y-1">
+                      {clinicalProfile.medications.map((m) => (
+                        <li key={m} className="text-[var(--ink)]">
+                          {m}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-[var(--ink-muted)]">None recorded.</p>
+                  )}
+                </div>
+                <div>
+                  <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                    Wearables
+                  </div>
+                  {clinicalProfile.wearables &&
+                  Object.keys(clinicalProfile.wearables).length > 0 ? (
+                    <ul className="space-y-1">
+                      {Object.entries(clinicalProfile.wearables).map(([k, v]) => (
+                        <li key={k} className="flex justify-between gap-3">
+                          <span className="text-[var(--ink-muted)] capitalize">
+                            {k.replace(/_/g, " ")}
+                          </span>
+                          <span className="font-mono text-[var(--ink)]">{String(v)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-[var(--ink-muted)]">None recorded.</p>
+                  )}
+                </div>
+                <div>
+                  <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                    Epigenetic clocks
+                  </div>
+                  {clinicalProfile.epigenetic_clocks &&
+                  Object.keys(clinicalProfile.epigenetic_clocks).length > 0 ? (
+                    <ul className="space-y-1">
+                      {Object.entries(clinicalProfile.epigenetic_clocks).map(([k, v]) => (
+                        <li key={k} className="flex justify-between gap-3">
+                          <span className="text-[var(--ink-muted)] capitalize">
+                            {k.replace(/_/g, " ")}
+                          </span>
+                          <span className="font-mono text-[var(--ink)]">{String(v)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-[var(--ink-muted)]">None recorded.</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--ink-muted)]">
+                Clinical profile unavailable for this patient.
+              </p>
+            )}
           </section>
 
           <section className="report-section mb-10">
@@ -624,7 +701,14 @@ export default function ClinicalReportPage() {
                       <td className="py-2 pr-3 font-mono">
                         {Math.round((c.relevance_score ?? c.overall_relevance ?? 0) * 100)}
                       </td>
-                      <td className="py-2 pr-3">{c.evidence_tier_label || c.evidence_tier}</td>
+                      <td className="py-2 pr-3">
+                        {evidenceTierLabel(String(c.evidence_tier || ""))}
+                        {typeof c.mr_anchor === "object" && c.mr_anchor?.is_proxy ? (
+                          <span className="block text-xs text-amber-800 mt-0.5">
+                            {evidenceTierLabel("MR_PROXY")} — pathway instrument, not direct compound MR
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="py-2 pr-3 text-[var(--ink-muted)]">
                         {formatDose(c.dose as string | DoseObject | null) || "—"}
                       </td>
