@@ -170,7 +170,7 @@ export default function BenchmarkPanel() {
             </li>
             <li className="flex items-start gap-2">
               <span className="text-emerald-500 mt-0.5 shrink-0 font-bold">·</span>
-              <span><strong>ASCVD PCE</strong> — 4 sex/race strata. Risk value in [0, 100]% range verified. Source: PMID 24222018.</span>
+              <span><strong>ASCVD PCE</strong> — 4 sex/race strata. clinically grounded bands (e.g. untreated age-55 TC210/HDL45/SBP130 → M ~2–20%, F ~0.1–12%; never a trivial 0–100 rubber-stamp). Source: PMID 24222018.</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-emerald-500 mt-0.5 shrink-0 font-bold">·</span>

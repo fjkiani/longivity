@@ -32,8 +32,10 @@ def test_api_eval_results_include_metformin_proxy_honesty():
 
 def test_benchmark_panel_ascvd_copy_is_not_rubber_stamp():
     panel = (ROOT / "web" / "components" / "demo" / "BenchmarkPanel.tsx").read_text()
-    assert "[0, 100]" not in panel
-    assert "clinically grounded" in panel.lower() or "grounded bands" in panel.lower()
+    assert "range verified" not in panel.lower()
+    assert "clinically grounded" in panel.lower()
+    # Must not claim a trivial pass band as validation
+    assert "Risk value in [0, 100]% range verified" not in panel
 
 
 def test_report_page_includes_clinical_profile_spine():
