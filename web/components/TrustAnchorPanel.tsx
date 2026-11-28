@@ -18,25 +18,29 @@ type AnchorType =
   | "PUBLISHED_THRESHOLD"
   | "DETERMINISTIC_LOOKUP";
 
+type CitationObject = {
+  pmid?: string;
+  doi?: string;
+  authors?: string;
+  year?: number;
+  journal?: string;
+};
+
+type Citation = string | CitationObject | null;
+
 interface AnchorSummary {
   id: string;
   name: string;
-  citation: {
-    pmid?: string;
-    doi?: string;
-    authors?: string;
-    year?: number;
-    journal?: string;
-  };
+  citation: Citation;
   key_claim: string;
 }
 
 interface TrustData {
-  version: string;
+  version: string | null;
   generated_at: string;
   total_anchors: number;
   by_type: Record<AnchorType, AnchorSummary[]>;
-  retrieved_at: string;
+  retrieved_at?: string | null;
 }
 
 const TYPE_LABELS: Record<AnchorType, string> = {
@@ -52,6 +56,35 @@ const TYPE_COLORS: Record<AnchorType, string> = {
   PUBLISHED_THRESHOLD: "bg-amber-100 text-amber-800 border-amber-200",
   DETERMINISTIC_LOOKUP: "bg-purple-100 text-purple-800 border-purple-200",
 };
+
+const PMID_RE = /PMID[:\s]*(\d+)/i;
+
+function extractPmid(citation: Citation): string | null {
+  if (!citation) return null;
+  if (typeof citation === "string") {
+    const m = citation.match(PMID_RE);
+    return m?.[1] ?? null;
+  }
+  if (citation.pmid) return String(citation.pmid);
+  return null;
+}
+
+function citationMeta(citation: Citation): {
+  pmid: string | null;
+  year?: number;
+  authors?: string;
+  display?: string;
+} {
+  if (!citation) return { pmid: null };
+  if (typeof citation === "string") {
+    return { pmid: extractPmid(citation), display: citation };
+  }
+  return {
+    pmid: citation.pmid ? String(citation.pmid) : null,
+    year: citation.year,
+    authors: citation.authors,
+  };
+}
 
 /** Static fallback so the panel still renders when the API is offline. */
 const STATIC_FALLBACK: TrustData = {
@@ -140,13 +173,17 @@ export function TrustAnchorPanel() {
     (data.by_type[t] ?? []).map((a) => ({ ...a, type: t }))
   );
 
+  const retrievedLabel = data.retrieved_at
+    ? new Date(data.retrieved_at).toLocaleString()
+    : "just now";
+
   return (
     <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
       <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">Trust Architecture</h2>
           <p className="text-sm text-gray-500">
-            {data.total_anchors} anchors · v{data.version} · RUO · Longevity
+            {data.total_anchors} anchors · v{data.version || "0.5.0"} · RUO · Longevity
           </p>
         </div>
         <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700 border border-green-200">
@@ -180,48 +217,54 @@ export function TrustAnchorPanel() {
       </div>
 
       <div className="divide-y divide-gray-50">
-        {visibleAnchors.map((anchor) => (
-          <div key={anchor.id} className="px-6 py-4 hover:bg-gray-50 transition-colors">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <span
-                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border ${
-                      TYPE_COLORS[anchor.type as AnchorType]
-                    }`}
-                  >
-                    {TYPE_LABELS[anchor.type as AnchorType]}
-                  </span>
-                  <span className="text-xs text-gray-400 font-mono">{anchor.id}</span>
+        {visibleAnchors.map((anchor) => {
+          const meta = citationMeta(anchor.citation);
+          return (
+            <div key={anchor.id} className="px-6 py-4 hover:bg-gray-50 transition-colors">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border ${
+                        TYPE_COLORS[anchor.type as AnchorType]
+                      }`}
+                    >
+                      {TYPE_LABELS[anchor.type as AnchorType]}
+                    </span>
+                    <span className="text-xs text-gray-400 font-mono">{anchor.id}</span>
+                  </div>
+                  <p className="text-sm font-medium text-gray-900 truncate">{anchor.name}</p>
+                  <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{anchor.key_claim}</p>
+                  {meta.display && (
+                    <p className="text-xs text-gray-400 mt-1 line-clamp-2">{meta.display}</p>
+                  )}
                 </div>
-                <p className="text-sm font-medium text-gray-900 truncate">{anchor.name}</p>
-                <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{anchor.key_claim}</p>
-              </div>
-              <div className="flex-shrink-0 text-right">
-                {anchor.citation.pmid && (
-                  <a
-                    href={`https://pubmed.ncbi.nlm.nih.gov/${anchor.citation.pmid}/`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-xs font-mono text-blue-700 hover:bg-blue-100 border border-blue-100"
-                  >
-                    PMID {anchor.citation.pmid}
-                  </a>
-                )}
-                {anchor.citation.year && (
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    {anchor.citation.authors?.split(",")[0]} {anchor.citation.year}
-                  </p>
-                )}
+                <div className="flex-shrink-0 text-right">
+                  {meta.pmid && (
+                    <a
+                      href={`https://pubmed.ncbi.nlm.nih.gov/${meta.pmid}/`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-xs font-mono text-blue-700 hover:bg-blue-100 border border-blue-100"
+                    >
+                      PMID {meta.pmid}
+                    </a>
+                  )}
+                  {meta.year && (
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      {meta.authors?.split(",")[0]} {meta.year}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="border-t border-gray-100 px-6 py-3">
         <p className="text-xs text-gray-400">
-          Retrieved {new Date(data.retrieved_at).toLocaleString()} · RUO — not for clinical use
+          Retrieved {retrievedLabel} · RUO — not for clinical use
         </p>
       </div>
     </div>

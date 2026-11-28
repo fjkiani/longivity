@@ -116,3 +116,88 @@ async def test_dead_postgres_falls_back_to_sqlite_and_autoseeds(tmp_path, monkey
             plist = patients.json()
             items = plist if isinstance(plist, list) else plist.get("patients") or plist.get("items") or []
             assert len(items) >= 5
+
+
+@pytest.mark.asyncio
+async def test_evidence_endpoints_accept_uuid_patient_id(client, monkeypatch):
+    """
+    LIVE BUG 1 regression: Patient.id is UUID string — evidence routes must not
+    declare patient_id: int (that caused 422 int_parsing on Render).
+    """
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "demo@longivity.ai", "password": "DemoPass2026!"},
+    )
+    assert login.status_code == 200, login.text
+    token = login.json().get("access_token")
+    assert token
+    headers = {"Authorization": f"Bearer {token}"}
+
+    patients = await client.get("/api/v1/patients", headers=headers)
+    assert patients.status_code == 200, patients.text
+    body = patients.json()
+    items = body if isinstance(body, list) else body.get("patients") or body.get("items") or []
+    assert len(items) >= 1
+    patient_id = str(items[0].get("id") or "")
+    assert "-" in patient_id, f"expected UUID patient id, got {patient_id!r}"
+
+    # Stub evidence service so this ASGI regression stays offline-fast
+    class _StubEvidence:
+        async def get_compound_evidence(self, **kwargs):
+            return {
+                "compound": kwargs.get("compound_id"),
+                "hallmark": kwargs.get("hallmark"),
+                "summary": "Live PubMed retrieval returned 3 papers. PMID 39123456 (2024): stub.",
+                "papers": [{"pmid": "39123456", "title": "stub"}],
+                "confidence": 0.5,
+                "evidence_tier": "TIER_2_MODERATE",
+                "fallback": False,
+            }
+
+        async def get_hallmark_narrative(self, **kwargs):
+            return {
+                "hallmark": kwargs.get("hallmark"),
+                "headline": "Nutrient sensing",
+                "narrative": "stub narrative for ASGI uuid regression",
+                "key_biomarkers": [],
+                "citations": ["39123456"],
+                "evidence_tier": "TIER_2_MODERATE",
+                "cached": False,
+            }
+
+        async def get_cancer_risk_summary(self, **kwargs):
+            return {
+                "overall_risk_tier": "LOW",
+                "genomic_instability_score": 0.1,
+                "inflammatory_burden_score": 0.2,
+                "synthesis": "stub",
+                "recommended_surveillance": [],
+                "citations": [],
+                "evidence_tier": "TIER_3_PRELIMINARY",
+            }
+
+    import longivity.routers.evidence as evidence_router
+
+    monkeypatch.setattr(evidence_router, "get_evidence_service", lambda: _StubEvidence())
+
+    compound = await client.get(
+        f"/api/v1/patients/{patient_id}/evidence/compound/berberine"
+        "?hallmark=nutrient_sensing",
+        headers=headers,
+    )
+    assert compound.status_code == 200, compound.text
+    assert compound.json().get("fallback") is False
+
+    hallmark = await client.get(
+        f"/api/v1/patients/{patient_id}/evidence/hallmark/nutrient_sensing",
+        headers=headers,
+    )
+    assert hallmark.status_code == 200, hallmark.text
+
+    cancer = await client.get(
+        f"/api/v1/patients/{patient_id}/evidence/cancer-risk",
+        headers=headers,
+    )
+    assert cancer.status_code == 200, cancer.text
+    # No DNA panel → UNKNOWN message path still returns 200 with UUID
+    assert cancer.json().get("overall_risk_tier") in ("UNKNOWN", "LOW", "MODERATE", "HIGH")

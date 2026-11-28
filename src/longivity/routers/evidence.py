@@ -36,7 +36,7 @@ class ResearchRequest(BaseModel):
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-async def _get_patient_or_404(patient_id: int, db: AsyncSession, current_user) -> Patient:
+async def _get_patient_or_404(patient_id: str, db: AsyncSession, current_user) -> Patient:
     result = await db.execute(
         select(Patient).where(
             Patient.id == patient_id,
@@ -49,7 +49,7 @@ async def _get_patient_or_404(patient_id: int, db: AsyncSession, current_user) -
     return patient
 
 
-async def _get_latest_biomarkers(patient_id: int, db: AsyncSession) -> dict:
+async def _get_latest_biomarkers(patient_id: str, db: AsyncSession) -> dict:
     """Get the most recent panel's biomarker values as a flat dict."""
     result = await db.execute(
         select(BiomarkerPanel)
@@ -68,7 +68,7 @@ async def _get_latest_biomarkers(patient_id: int, db: AsyncSession) -> dict:
     return {v.marker_key: v.value for v in values}
 
 
-async def _get_dna_repair_genes(patient_id: int, db: AsyncSession) -> dict:
+async def _get_dna_repair_genes(patient_id: str, db: AsyncSession) -> dict:
     """Extract DNA repair gene data from panel raw_json."""
     result = await db.execute(
         select(BiomarkerPanel)
@@ -86,7 +86,7 @@ async def _get_dna_repair_genes(patient_id: int, db: AsyncSession) -> dict:
 
 @router.get("/patients/{patient_id}/evidence/compound/{compound_id}")
 async def get_compound_evidence(
-    patient_id: int,
+    patient_id: str,
     compound_id: str,
     hallmark: str = "longevity",
     db: AsyncSession = Depends(get_db),
@@ -117,7 +117,7 @@ async def get_compound_evidence(
 
 @router.get("/patients/{patient_id}/evidence/hallmark/{hallmark}")
 async def get_hallmark_narrative(
-    patient_id: int,
+    patient_id: str,
     hallmark: str,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
@@ -143,7 +143,7 @@ async def get_hallmark_narrative(
 
 @router.get("/patients/{patient_id}/evidence/cancer-risk")
 async def get_cancer_risk(
-    patient_id: int,
+    patient_id: str,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ) -> dict:
