@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { patientsApi, Patient, intelligenceApi, IntelligenceResponse } from "@/lib/api";
 import { isAuthenticated, getUser } from "@/lib/auth";
@@ -44,14 +44,37 @@ function conditionHeadline(notes: string | null | undefined): string {
 }
 
 export default function PatientsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-screen clinic-shell items-center justify-center text-sm text-[var(--ink-muted)]">
+          Loading patients…
+        </div>
+      }
+    >
+      <PatientsPageInner />
+    </Suspense>
+  );
+}
+
+function PatientsPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [intelligence, setIntelligence] = useState<Record<string, IntelligenceResponse>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [flash, setFlash] = useState("");
   const user = getUser();
   const isDemo = user?.is_demo || user?.email === "demo@longivity.ai";
+
+  useEffect(() => {
+    if (searchParams.get("archived") === "1") {
+      setFlash("Patient archived successfully.");
+      router.replace("/patients", { scroll: false });
+    }
+  }, [searchParams, router]);
 
   useEffect(() => {
     if (!isAuthenticated()) {
@@ -112,6 +135,12 @@ export default function PatientsPage() {
                 </Link>
               )}
             </div>
+
+            {flash && (
+              <div className="mb-4 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-3 text-sm text-[var(--accent)]">
+                {flash}
+              </div>
+            )}
 
             <div className="clinic-panel overflow-hidden">
               <div className="px-4 py-3 border-b border-[var(--border)]">

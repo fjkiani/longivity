@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   IntelligenceResponse,
   Patient,
+  demoApi,
   intelligenceApi,
   patientsApi,
 } from "@/lib/api";
@@ -224,6 +225,8 @@ export default function ClinicDashboardPage() {
   const [view, setView] = useState<ViewMode>("worklist");
   const [stateFilter, setStateFilter] = useState<string>("");
   const [minUrgency, setMinUrgency] = useState<number>(0);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -251,12 +254,47 @@ export default function ClinicDashboardPage() {
         };
       }
       setPatientMeta(meta);
+      setError(null);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load");
     } finally {
       setLoading(false);
     }
   }, [stateFilter, minUrgency]);
+
+  async function resetDemoData() {
+    const envKey =
+      (typeof process !== "undefined" && process.env.NEXT_PUBLIC_DEMO_RESET_KEY) || "";
+    let key = (envKey || "").trim();
+    if (!key) {
+      const prompted = window.prompt(
+        "Enter demo reset key (not stored in git — session only):"
+      );
+      if (prompted == null) return;
+      key = prompted.trim();
+    }
+    if (!key) {
+      setResetMessage("Reset cancelled — key required.");
+      return;
+    }
+    if (!window.confirm("Reset all demo patients and reseed clinic intelligence?")) {
+      return;
+    }
+    setResetLoading(true);
+    setResetMessage(null);
+    try {
+      const result = await demoApi.reset(key);
+      setResetMessage(
+        result.message ||
+          `Demo reset complete${result.patient_count != null ? ` · ${result.patient_count} patients` : ""}.`
+      );
+      await load();
+    } catch (e: unknown) {
+      setResetMessage(e instanceof Error ? e.message : "Demo reset failed");
+    } finally {
+      setResetLoading(false);
+    }
+  }
 
   useEffect(() => {
     load();
@@ -358,7 +396,15 @@ export default function ClinicDashboardPage() {
                   {patients.length} patient{patients.length !== 1 ? "s" : ""} · sorted by urgency
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={resetDemoData}
+                  disabled={resetLoading}
+                  className="px-3 py-1.5 rounded-md text-sm font-medium border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:bg-[var(--muted)] disabled:opacity-50"
+                >
+                  {resetLoading ? "Resetting…" : "Reset Demo Data"}
+                </button>
                 <button
                   type="button"
                   onClick={exportCohortCsv}
@@ -389,6 +435,12 @@ export default function ClinicDashboardPage() {
                 </button>
               </div>
             </div>
+
+            {resetMessage && (
+              <div className="mb-4 rounded-lg border border-[var(--border)] bg-[var(--muted)] px-4 py-3 text-sm text-[var(--ink)]">
+                {resetMessage}
+              </div>
+            )}
 
             {distributionChips.length > 0 && (
               <div className="flex flex-wrap gap-2 mb-4">
