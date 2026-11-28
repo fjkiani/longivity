@@ -33,7 +33,8 @@ export default function SciencePage() {
               </h1>
               <p className="mt-2 text-sm text-[var(--ink-muted)] max-w-2xl">
                 Deterministic formulas, Mendelian randomization anchors, cohort benchmarks, and
-                eval scores that underwrite clinical recommendations.
+                eval scores that underwrite clinical recommendations. Pass rates are pinned
+                artifact checks — not a universal 100% clinical validation claim.
               </p>
             </header>
 

@@ -483,9 +483,10 @@ function PatientPageInner() {
     setCompoundDetail(null);
     try {
       const foods = DIET_PRESETS[key];
-      await patientsApi.putClinicalProfile(id, {
+      const profileRes = await patientsApi.putClinicalProfile(id, {
         active_nutrition_protocol: { preset: key, foods },
       });
+      setClinicalProfile(profileRes.clinical_profile);
       const result = await nutritionApi.analyzeDiet(
         foods,
         patient?.age,
@@ -1136,6 +1137,62 @@ function PatientPageInner() {
                     )}
                   </div>
                 ) : null}
+              </div>
+
+              <div className="clinic-panel p-4 space-y-4">
+                <h2 className="text-sm font-semibold text-[var(--ink-muted)] uppercase tracking-wide">
+                  DEXA &amp; nutrition (clinical profile)
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                      Body composition
+                    </div>
+                    {clinicalProfile?.body_comp &&
+                    Object.keys(clinicalProfile.body_comp).length > 0 ? (
+                      <ul className="space-y-1">
+                        {Object.entries(clinicalProfile.body_comp).map(([k, v]) => (
+                          <li key={k} className="flex justify-between gap-3">
+                            <span className="text-[var(--ink-muted)] capitalize">
+                              {k.replace(/_/g, " ")}
+                            </span>
+                            <span className="font-mono text-[var(--ink)]">{String(v)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        None on profile yet — save DEXA from Precision Clocks.
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                      Nutrition protocol
+                    </div>
+                    {clinicalProfile?.active_nutrition_protocol ? (
+                      <div>
+                        <p className="text-[var(--ink)] capitalize">
+                          {String(
+                            clinicalProfile.active_nutrition_protocol.preset || "custom"
+                          ).replace(/_/g, " ")}
+                        </p>
+                        {Array.isArray(clinicalProfile.active_nutrition_protocol.foods) &&
+                          clinicalProfile.active_nutrition_protocol.foods.length > 0 && (
+                            <p className="text-xs text-[var(--ink-muted)] mt-1">
+                              {clinicalProfile.active_nutrition_protocol.foods
+                                .map(String)
+                                .join(", ")}
+                            </p>
+                          )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        None on profile yet — run a diet preset under Pipeline → Nutrition.
+                      </p>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div>

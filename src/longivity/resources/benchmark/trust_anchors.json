@@ -6,6 +6,7 @@
     "anchor_types": {
       "DETERMINISTIC_FORMULA": "Published mathematical formula. Same inputs always produce same output. Cannot hallucinate.",
       "MR_VALIDATED": "Mendelian Randomization causal evidence. Genetically-instrumented causal estimate — stronger than observational association.",
+      "MR_PROXY": "Pathway proxy MR (instrument ≠ compound). Do not treat as direct compound MR_VALIDATED.",
       "DETERMINISTIC_LOOKUP": "Published lookup table. Deterministic from SNP genotype. Cannot hallucinate.",
       "PUBLISHED_THRESHOLD": "Threshold from peer-reviewed publication. Applied deterministically to wearable values."
     }
@@ -106,7 +107,7 @@
     {
       "id": "mr_metformin",
       "name": "Fasting Glucose → PhenoAge (MR proxy for metformin pathway)",
-      "type": "MR_VALIDATED",
+      "type": "MR_PROXY",
       "citation": "Dugué PA et al. Aging Cell. 2021. PMID 34385711",
       "pmid": "34385711",
       "doi": null,

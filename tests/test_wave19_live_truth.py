@@ -27,8 +27,10 @@ def test_trust_anchors_metformin_is_proxy_not_mr_validated_compound():
     )
     met = next(a for a in trust["anchors"] if a["id"] == "mr_metformin")
     assert met["evidence_tier"] == "MR_PROXY"
+    assert met.get("type") == "MR_PROXY"
     assert met.get("is_proxy") is True
     assert met["evidence_tier"] != "MR_VALIDATED"
+    assert met.get("type") != "MR_VALIDATED"
     assert "proxy" in met["claim"].lower()
 
 
@@ -57,6 +59,13 @@ def test_benchmark_panel_disclaims_100_pass_theater():
     assert "Risk value in [0, 100]% range verified" not in panel
     assert "clinically grounded" in panel.lower()
 
+    science = (ROOT / "web" / "app" / "science" / "page.tsx").read_text()
+    assert "100%" in science or "pinned" in science.lower()
+    trust_panel = (ROOT / "web" / "components" / "TrustAnchorPanel.tsx").read_text()
+    assert "All anchors verified" not in trust_panel
+    assert "Pinned manifest" in trust_panel
+    assert "MR_PROXY" in trust_panel
+
 
 def test_research_tier_tone_does_not_paint_strong_as_mr_validated():
     page = (ROOT / "web" / "app" / "research" / "page.tsx").read_text()
@@ -84,6 +93,9 @@ def test_report_and_overview_render_clinical_profile_spine():
     assert "epigenetic_clocks" in overview
     assert "Medications & supplements" in overview
     assert "Wearables snapshot" in overview
+    assert "body_comp" in overview
+    assert "active_nutrition_protocol" in overview
+    assert "DEXA" in overview or "Body composition" in overview
 
 
 def test_dexa_nutrition_tabs_wire_clinical_profile_put():
@@ -95,6 +107,9 @@ def test_dexa_nutrition_tabs_wire_clinical_profile_put():
     patient = (ROOT / "web" / "app" / "patients" / "[id]" / "page.tsx").read_text()
     assert "active_nutrition_protocol" in patient
     assert "putClinicalProfile" in patient
+    assert "setClinicalProfile(profileRes.clinical_profile)" in patient or (
+        "setClinicalProfile" in patient and "active_nutrition_protocol" in patient
+    )
 
 
 def test_clinic_dashboard_is_sidebar_linked_not_orphan():
