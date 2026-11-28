@@ -343,7 +343,150 @@ def has_usable_longevity_input(body: Dict[str, Any]) -> bool:
     meds = body.get("patient_medications") or body.get("medications") or []
     if isinstance(meds, list) and any(str(x).strip() for x in meds):
         return True
+    bc = body.get("body_composition")
+    if isinstance(bc, dict) and any(v is not None and str(v).strip() != "" for v in bc.values()):
+        return True
     return False
+
+
+# ── DEXA / body composition (EWGSOP2 ALMI + visceral adipose thresholds) ─────
+
+_BODY_COMP_ALIASES: Dict[str, str] = {
+    "visceral_fat_cm2": "visceral_fat_cm2",
+    "visceral_fat": "visceral_fat_cm2",
+    "dexa_visceral_fat": "visceral_fat_cm2",
+    "vat_cm2": "visceral_fat_cm2",
+    "appendicular_lean_mass_kg": "appendicular_lean_mass_kg",
+    "appendicular_lean_mass": "appendicular_lean_mass_kg",
+    "lean_mass": "appendicular_lean_mass_kg",
+    "almi_kg_m2": "almi_kg_m2",
+    "almi": "almi_kg_m2",
+    "height_m": "height_m",
+    "height": "height_m",
+    "body_fat_percent": "body_fat_percent",
+    "body_fat_pct": "body_fat_percent",
+    "bone_density_t_score": "bone_density_t_score",
+    "bone_density": "bone_density_t_score",
+    "bmd_t_score": "bone_density_t_score",
+}
+
+
+def _coerce_float(val: Any) -> Optional[float]:
+    if val is None or val == "":
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _normalize_body_composition(raw: Dict[str, Any]) -> Dict[str, float]:
+    out: Dict[str, float] = {}
+    for k, v in (raw or {}).items():
+        canonical = _BODY_COMP_ALIASES.get(str(k).strip().lower())
+        if not canonical:
+            continue
+        num = _coerce_float(v)
+        if num is None:
+            continue
+        out[canonical] = num
+    return out
+
+
+def _build_body_composition_block(body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """
+    Score DEXA / body composition for sarcopenia (EWGSOP2 ALMI) and visceral fat.
+    Keys (canonical): visceral_fat_cm2, appendicular_lean_mass_kg, height_m,
+    body_fat_percent, bone_density_t_score, almi_kg_m2.
+    """
+    raw = body.get("body_composition")
+    if not raw or not isinstance(raw, dict):
+        return None
+    normalized = _normalize_body_composition(raw)
+    if not normalized:
+        return None
+
+    sex = str(body.get("sex") or "").strip().upper()
+    female = sex in ("F", "FEMALE")
+
+    almi = normalized.get("almi_kg_m2")
+    alm = normalized.get("appendicular_lean_mass_kg")
+    height_m = normalized.get("height_m")
+    if almi is None and alm is not None and height_m and height_m > 0:
+        almi = round(alm / (height_m * height_m), 3)
+
+    # EWGSOP2 ALMI cutoffs (Cruz-Jentoft 2019 PMID 30312372): men <7.0, women <5.5
+    sarcopenia_cutoff = 5.5 if female else 7.0
+    sarcopenia_tier = "UNKNOWN"
+    sarcopenia_flag = False
+    if almi is not None:
+        if almi < sarcopenia_cutoff:
+            sarcopenia_tier = "SARCOPENIA_RISK"
+            sarcopenia_flag = True
+        elif almi < sarcopenia_cutoff + 1.0:
+            sarcopenia_tier = "LOW_LEAN_MASS"
+        else:
+            sarcopenia_tier = "ADEQUATE_LEAN_MASS"
+
+    vat = normalized.get("visceral_fat_cm2")
+    visceral_tier = "UNKNOWN"
+    if vat is not None:
+        if vat < 100:
+            visceral_tier = "OPTIMAL"
+        elif vat < 160:
+            visceral_tier = "ELEVATED"
+        else:
+            visceral_tier = "HIGH_RISK"
+
+    fat_pct = normalized.get("body_fat_percent")
+    fat_tier = "UNKNOWN"
+    if fat_pct is not None:
+        # Broad clinical bands (not age-adjusted); RUO framing
+        hi = 35.0 if female else 25.0
+        mid = 30.0 if female else 20.0
+        if fat_pct < mid:
+            fat_tier = "OPTIMAL"
+        elif fat_pct < hi:
+            fat_tier = "MODERATE"
+        else:
+            fat_tier = "ELEVATED"
+
+    bmd = normalized.get("bone_density_t_score")
+    bone_tier = "UNKNOWN"
+    if bmd is not None:
+        if bmd <= -2.5:
+            bone_tier = "OSTEOPOROSIS_RANGE"
+        elif bmd < -1.0:
+            bone_tier = "OSTEOPENIA_RANGE"
+        else:
+            bone_tier = "NORMAL"
+
+    return {
+        "status": "SUCCESS",
+        "inputs_normalized": normalized,
+        "almi_kg_m2": almi,
+        "sarcopenia": {
+            "tier": sarcopenia_tier,
+            "flag": sarcopenia_flag,
+            "cutoff_kg_m2": sarcopenia_cutoff,
+            "sex_used": "F" if female else ("M" if sex in ("M", "MALE") else "UNSPECIFIED"),
+            "criterion": "EWGSOP2 ALMI (PMID 30312372)",
+        },
+        "visceral_fat": {
+            "cm2": vat,
+            "tier": visceral_tier,
+            "thresholds": {"optimal_lt": 100, "elevated_lt": 160, "high_gte": 160},
+        },
+        "body_fat": {"percent": fat_pct, "tier": fat_tier},
+        "bone_density": {"t_score": bmd, "tier": bone_tier},
+        "evidence_tier": "OBSERVATIONAL",
+        "evidence_tier_label": "DEXA body composition — observational clinical cutoffs (RUO)",
+        "pmid_cited": ["30312372", "10843354"],
+        "disclaimer": (
+            "DEXA body-composition thresholds are research/clinical heuristics "
+            "(EWGSOP2 ALMI; visceral adipose area bands). Not a diagnostic. Research Use Only."
+        ),
+    }
 
 
 def _normalize_display_for_map(s: str) -> str:
@@ -661,15 +804,17 @@ def build_longevity_full_assessment(body: Dict[str, Any]) -> Dict[str, Any]:
     elif dna_block is not None and isinstance(dna_block, dict) and dna_block.get("status") != "ERROR":
         level_assessed = 1
 
-    # ── Enrichment blocks (wearable / longitudinal / ASCVD) ──────────────────
+    # ── Enrichment blocks (wearable / longitudinal / ASCVD / DEXA) ───────────
     wearable_block = _build_wearable_block(body)
     longitudinal_block = _build_longitudinal_block(body)
     ascvd_block = _build_ascvd_block(body)
+    body_composition_block = _build_body_composition_block(body)
 
     # Augment data_completeness with enrichment flags
     dc["wearable_provided"] = wearable_block is not None
     dc["longitudinal_visits_provided"] = longitudinal_block is not None
     dc["ascvd_inputs_provided"] = ascvd_block is not None
+    dc["body_composition_provided"] = body_composition_block is not None
 
     # Augment provenance
     if wearable_block and wearable_block.get("status") == "SUCCESS":
@@ -678,6 +823,8 @@ def build_longevity_full_assessment(body: Dict[str, Any]) -> Dict[str, Any]:
         prov["modules"].append("longitudinal_tracker")
     if ascvd_block and ascvd_block.get("status") == "SUCCESS":
         prov["modules"].append("cardiovascular_risk (PCE)")
+    if body_composition_block and body_composition_block.get("status") == "SUCCESS":
+        prov["modules"].append("body_composition_dexa")
 
     return {
         "status": "SUCCESS",
@@ -693,6 +840,7 @@ def build_longevity_full_assessment(body: Dict[str, Any]) -> Dict[str, Any]:
         "wearable_analysis": wearable_block,
         "longitudinal_analysis": longitudinal_block,
         "cardiovascular_risk": ascvd_block,
+        "body_composition": body_composition_block,
         "data_completeness": dc,
         "provenance": prov,
         "disclaimer": disclaimer_out,
