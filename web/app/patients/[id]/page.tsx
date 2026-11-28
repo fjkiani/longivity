@@ -8,9 +8,11 @@ import {
   assessmentApi,
   agentAssessApi,
   nutritionApi,
+  evidenceApi,
   Patient,
   Panel,
   Assessment,
+  HallmarkNarrative,
 } from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
 import Sidebar from "@/components/Sidebar";
@@ -18,12 +20,13 @@ import BiomarkerTable from "@/components/BiomarkerTable";
 import BiomarkerTrendChart from "@/components/BiomarkerTrendChart";
 import PhenoAgeGauge from "@/components/PhenoAgeGauge";
 import CompoundRecsTable from "@/components/CompoundRecsTable";
+import PrecisionSuitePanel from "@/components/PrecisionSuitePanel";
 import { formatDate, tierColor } from "@/lib/utils";
 import IntelligencePanel from "@/components/IntelligencePanel";
 import PatientTimeline from "@/components/PatientTimeline";
 import ClinicMessage, { isUnauthorizedMessage } from "@/components/ClinicMessage";
 
-type Tab = "overview" | "biomarkers" | "assessment" | "trends" | "nof1" | "agent" | "nutrition";
+type Tab = "overview" | "biomarkers" | "assessment" | "precision" | "trends" | "nof1" | "agent" | "nutrition";
 
 const WEARABLE_PRESETS: Record<string, Record<string, number>> = {
   blank: {},
@@ -85,6 +88,11 @@ export default function PatientPage() {
   const [nutritionLoading, setNutritionLoading] = useState(false);
   const [dietPreset, setDietPreset] = useState<keyof typeof DIET_PRESETS>("mediterranean");
   const [compoundDetail, setCompoundDetail] = useState<any>(null);
+
+  // Hallmark clinical narrative (evidence)
+  const [hallmarkEvidence, setHallmarkEvidence] = useState<Record<string, HallmarkNarrative | { offline: true; message: string }>>({});
+  const [hallmarkOpen, setHallmarkOpen] = useState<string | null>(null);
+  const [hallmarkLoading, setHallmarkLoading] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated()) { router.replace("/demo-login"); return; }
@@ -189,6 +197,30 @@ export default function PatientPage() {
     }
   }
 
+  async function loadHallmarkNarrative(hallmark: string) {
+    if (hallmarkOpen === hallmark) {
+      setHallmarkOpen(null);
+      return;
+    }
+    setHallmarkOpen(hallmark);
+    if (hallmarkEvidence[hallmark]) return;
+    setHallmarkLoading(hallmark);
+    try {
+      const data = await evidenceApi.hallmark(id, hallmark);
+      setHallmarkEvidence((prev) => ({ ...prev, [hallmark]: data }));
+    } catch (e: any) {
+      setHallmarkEvidence((prev) => ({
+        ...prev,
+        [hallmark]: {
+          offline: true,
+          message: e?.message || "Clinical narrative unavailable offline.",
+        },
+      }));
+    } finally {
+      setHallmarkLoading(null);
+    }
+  }
+
   function handleTabChange(t: Tab) {
     setTab(t);
     if (t === "assessment") loadAssessment();
@@ -254,6 +286,7 @@ export default function PatientPage() {
     { key: "overview", label: "Overview" },
     { key: "biomarkers", label: "Biomarkers" },
     { key: "assessment", label: "Assessment" },
+    { key: "precision", label: "Precision Clocks" },
     { key: "trends", label: "Trends" },
     { key: "nof1", label: "N-of-1 Trial" },
     { key: "agent", label: "Multi-Agent" },
@@ -512,11 +545,68 @@ export default function PatientPage() {
                       )}
                       <div className="flex flex-wrap gap-2">
                         {assessment.hallmark_result.hallmarks_activated?.map((h) => (
-                          <span key={h} className="px-2.5 py-1 bg-orange-50 text-orange-700 text-xs font-medium rounded-full border border-orange-100">
+                          <button
+                            key={h}
+                            type="button"
+                            onClick={() => loadHallmarkNarrative(h)}
+                            className="px-2.5 py-1 bg-orange-50 text-orange-700 text-xs font-medium rounded-full border border-orange-100 hover:border-orange-300 transition-colors"
+                            title="Load clinical narrative"
+                          >
                             {h.replace(/_/g, " ")}
-                          </span>
+                            <span className="ml-1.5 font-semibold text-orange-800/80">
+                              {hallmarkLoading === h
+                                ? "…"
+                                : hallmarkOpen === h
+                                  ? "Hide"
+                                  : "Clinical Narrative"}
+                            </span>
+                          </button>
                         ))}
                       </div>
+                      {hallmarkOpen && (
+                        <div className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--muted)]/40 p-3 text-sm">
+                          {(() => {
+                            const ev = hallmarkEvidence[hallmarkOpen];
+                            if (!ev) {
+                              return (
+                                <p className="text-xs text-[var(--ink-muted)]">
+                                  Loading clinical narrative…
+                                </p>
+                              );
+                            }
+                            if ("offline" in ev && ev.offline) {
+                              return (
+                                <p className="text-xs text-amber-800">
+                                  Offline / unavailable: {ev.message}
+                                </p>
+                              );
+                            }
+                            if (!("offline" in ev)) {
+                              return (
+                                <div className="space-y-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-medium text-[var(--ink)]">
+                                      {ev.headline || hallmarkOpen.replace(/_/g, " ")}
+                                    </span>
+                                    <span className="text-xs text-[var(--ink-muted)]">
+                                      {ev.evidence_tier}
+                                    </span>
+                                  </div>
+                                  <p className="text-sm text-[var(--ink)] leading-relaxed">
+                                    {ev.narrative}
+                                  </p>
+                                  {ev.citations?.length > 0 && (
+                                    <p className="text-xs text-[var(--ink-muted)]">
+                                      PMIDs: {ev.citations.join(", ")}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            }
+                            return null;
+                          })()}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -525,11 +615,23 @@ export default function PatientPage() {
                       Compound Recommendations
                       <span className="ml-2 text-xs font-normal text-[var(--ink-muted)]">(RUO — not prescriptive)</span>
                     </h3>
-                    <CompoundRecsTable recs={assessment.compound_recommendations || []} />
+                    <CompoundRecsTable
+                      recs={assessment.compound_recommendations || []}
+                      patientId={id}
+                    />
                   </div>
                 </>
               )}
             </div>
+          )}
+
+          {tab === "precision" && (
+            <PrecisionSuitePanel
+              patientId={id}
+              age={patient.age}
+              sex={patient.sex}
+              panel={latestPanel}
+            />
           )}
 
           {tab === "trends" && (

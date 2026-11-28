@@ -1,5 +1,7 @@
 "use client";
+import { useState } from "react";
 import { cn, evidenceTierColor } from "@/lib/utils";
+import { evidenceApi, CompoundEvidence } from "@/lib/api";
 
 interface MrAnchor {
   clock?: string;
@@ -44,6 +46,7 @@ function formatDose(dose: string | DoseObject | null | undefined): string | null
 
 interface Props {
   recs: CompoundRec[];
+  patientId?: string;
 }
 
 const TIER_LABELS: Record<string, string> = {
@@ -71,7 +74,11 @@ function extractPmids(anchor: MrAnchor | string | null | undefined): string[] {
   return [String(anchor.pmid)];
 }
 
-export default function CompoundRecsTable({ recs }: Props) {
+export default function CompoundRecsTable({ recs, patientId }: Props) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [evidenceById, setEvidenceById] = useState<Record<string, CompoundEvidence | { offline: true; message: string }>>({});
+
   if (!recs || recs.length === 0) {
     return (
       <div className="text-sm text-[var(--ink-muted)] py-4 text-center">
@@ -80,72 +87,167 @@ export default function CompoundRecsTable({ recs }: Props) {
     );
   }
 
+  async function loadEvidence(rec: CompoundRec) {
+    if (!patientId) return;
+    if (openId === rec.compound_id) {
+      setOpenId(null);
+      return;
+    }
+    setOpenId(rec.compound_id);
+    if (evidenceById[rec.compound_id]) return;
+
+    setLoadingId(rec.compound_id);
+    try {
+      const hallmark = rec.hallmarks_targeted?.[0] || "longevity";
+      const data = await evidenceApi.compound(patientId, rec.compound_id, hallmark);
+      setEvidenceById((prev) => ({ ...prev, [rec.compound_id]: data }));
+    } catch (e: any) {
+      setEvidenceById((prev) => ({
+        ...prev,
+        [rec.compound_id]: {
+          offline: true,
+          message:
+            e?.message ||
+            "Literature service unavailable. Cached MR anchors remain shown above.",
+        },
+      }));
+    } finally {
+      setLoadingId(null);
+    }
+  }
+
   return (
     <div className="space-y-2">
       {recs.map((rec) => {
         const mrText = formatMrAnchor(rec.mr_anchor);
         const pmids = extractPmids(rec.mr_anchor);
+        const evidence = evidenceById[rec.compound_id];
+        const isOpen = openId === rec.compound_id;
         return (
           <div
             key={rec.compound_id}
-            className="flex items-start gap-3 p-3 rounded-lg border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors"
+            className="p-3 rounded-lg border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors"
           >
-            <div className="flex-shrink-0 w-10 text-center">
-              <div className="text-lg font-bold text-[var(--ink)]">
-                {Math.round((rec.relevance_score || 0) * 100)}
+            <div className="flex items-start gap-3">
+              <div className="flex-shrink-0 w-10 text-center">
+                <div className="text-lg font-bold text-[var(--ink)]">
+                  {Math.round((rec.relevance_score || 0) * 100)}
+                </div>
+                <div className="text-xs text-[var(--ink-muted)]">score</div>
               </div>
-              <div className="text-xs text-[var(--ink-muted)]">score</div>
-            </div>
 
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-medium text-[var(--ink)] text-sm">{rec.display_name}</span>
-                <span
-                  className={cn(
-                    "text-xs px-2 py-0.5 rounded-full border font-medium",
-                    evidenceTierColor(rec.evidence_tier)
-                  )}
-                >
-                  {TIER_LABELS[rec.evidence_tier] || rec.evidence_tier}
-                </span>
-                {formatDose(rec.dose) && (
-                  <span className="text-xs text-[var(--ink-muted)] font-mono">
-                    Dose: {formatDose(rec.dose)}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-medium text-[var(--ink)] text-sm">{rec.display_name}</span>
+                  <span
+                    className={cn(
+                      "text-xs px-2 py-0.5 rounded-full border font-medium",
+                      evidenceTierColor(rec.evidence_tier)
+                    )}
+                  >
+                    {TIER_LABELS[rec.evidence_tier] || rec.evidence_tier}
                   </span>
+                  {formatDose(rec.dose) && (
+                    <span className="text-xs text-[var(--ink-muted)] font-mono">
+                      Dose: {formatDose(rec.dose)}
+                    </span>
+                  )}
+                </div>
+                {mrText && (
+                  <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                    MR: {mrText}
+                  </p>
+                )}
+                {pmids.length > 0 && (
+                  <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                    PMID{pmids.length > 1 ? "s" : ""}: {pmids.join(", ")}
+                  </p>
+                )}
+                {rec.hallmarks_targeted?.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {rec.hallmarks_targeted.map((h) => (
+                      <span
+                        key={h}
+                        className="text-xs bg-[var(--muted)] text-[var(--ink-muted)] px-1.5 py-0.5 rounded"
+                      >
+                        {h.replace(/_/g, " ")}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
-              {mrText && (
-                <p className="text-xs text-[var(--ink-muted)] mt-0.5">
-                  MR: {mrText}
-                </p>
-              )}
-              {pmids.length > 0 && (
-                <p className="text-xs text-[var(--ink-muted)] mt-0.5">
-                  PMID{pmids.length > 1 ? "s" : ""}: {pmids.join(", ")}
-                </p>
-              )}
-              {rec.hallmarks_targeted?.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-1.5">
-                  {rec.hallmarks_targeted.map((h) => (
-                    <span
-                      key={h}
-                      className="text-xs bg-[var(--muted)] text-[var(--ink-muted)] px-1.5 py-0.5 rounded"
-                    >
-                      {h.replace(/_/g, " ")}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
 
-            <div className="flex-shrink-0 w-16">
-              <div className="h-1.5 bg-[var(--muted)] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[var(--accent)] rounded-full"
-                  style={{ width: `${Math.round((rec.relevance_score || 0) * 100)}%` }}
-                />
+              <div className="flex-shrink-0 flex flex-col items-end gap-2">
+                <div className="w-16">
+                  <div className="h-1.5 bg-[var(--muted)] rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[var(--accent)] rounded-full"
+                      style={{ width: `${Math.round((rec.relevance_score || 0) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+                {patientId && (
+                  <button
+                    type="button"
+                    onClick={() => loadEvidence(rec)}
+                    className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    {loadingId === rec.compound_id
+                      ? "Loading…"
+                      : isOpen
+                        ? "Hide evidence"
+                        : "Evidence"}
+                  </button>
+                )}
               </div>
             </div>
+
+            {isOpen && (
+              <div className="mt-3 pt-3 border-t border-[var(--border)] text-sm">
+                {loadingId === rec.compound_id && !evidence && (
+                  <p className="text-xs text-[var(--ink-muted)]">Fetching literature…</p>
+                )}
+                {evidence && "offline" in evidence && evidence.offline && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+                    Offline / unavailable: {evidence.message}
+                  </p>
+                )}
+                {evidence && !("offline" in evidence) && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-semibold text-[var(--ink)] uppercase tracking-wide">
+                        Literature
+                      </span>
+                      <span
+                        className={cn(
+                          "text-xs px-2 py-0.5 rounded-full border font-medium",
+                          evidenceTierColor(evidence.evidence_tier)
+                        )}
+                      >
+                        {evidence.evidence_tier}
+                      </span>
+                      {evidence.fallback && (
+                        <span className="text-xs text-amber-800">fallback synthesis</span>
+                      )}
+                    </div>
+                    <p className="text-sm text-[var(--ink)] leading-relaxed">
+                      {evidence.summary || "No synthesis available."}
+                    </p>
+                    {evidence.papers?.length > 0 && (
+                      <ul className="space-y-1">
+                        {evidence.papers.map((p, i) => (
+                          <li key={`${p.pmid || i}`} className="text-xs text-[var(--ink-muted)]">
+                            {p.pmid ? `PMID ${p.pmid}` : "Paper"}
+                            {p.title ? ` — ${p.title}` : ""}
+                            {p.year ? ` (${p.year})` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         );
       })}

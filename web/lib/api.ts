@@ -723,24 +723,36 @@ export const evidenceApi = {
     hallmark = "longevity"
   ): Promise<CompoundEvidence> => {
     const res = await fetch(
-      `${getApiBase()}/api/v1/patients/${patientId}/evidence/compound/${compoundId}?hallmark=${hallmark}`,
+      `${getApiBase()}/api/v1/patients/${patientId}/evidence/compound/${compoundId}?hallmark=${encodeURIComponent(hallmark)}`,
       { headers: authHeaders() }
     );
     if (!res.ok) throw new Error(`Evidence fetch failed: ${res.status}`);
     return res.json();
   },
 
+  /** Alias for getCompoundEvidence — Wave 8 evidence wiring. */
+  compound: (
+    patientId: string,
+    compoundId: string,
+    hallmark = "longevity"
+  ): Promise<CompoundEvidence> =>
+    evidenceApi.getCompoundEvidence(patientId, compoundId, hallmark),
+
   getHallmarkNarrative: async (
     patientId: string,
     hallmark: string
   ): Promise<HallmarkNarrative> => {
     const res = await fetch(
-      `${getApiBase()}/api/v1/patients/${patientId}/evidence/hallmark/${hallmark}`,
+      `${getApiBase()}/api/v1/patients/${patientId}/evidence/hallmark/${encodeURIComponent(hallmark)}`,
       { headers: authHeaders() }
     );
     if (!res.ok) throw new Error(`Hallmark evidence failed: ${res.status}`);
     return res.json();
   },
+
+  /** Alias for getHallmarkNarrative — Wave 8 evidence wiring. */
+  hallmark: (patientId: string, hallmark: string): Promise<HallmarkNarrative> =>
+    evidenceApi.getHallmarkNarrative(patientId, hallmark),
 
   getCancerRisk: async (patientId: string): Promise<CancerRiskSummary> => {
     const res = await fetch(
@@ -751,6 +763,10 @@ export const evidenceApi = {
     return res.json();
   },
 
+  /** Alias for getCancerRisk — Wave 8 evidence wiring. */
+  cancerRisk: (patientId: string): Promise<CancerRiskSummary> =>
+    evidenceApi.getCancerRisk(patientId),
+
   research: async (query: string, context?: Record<string, unknown>) => {
     const res = await fetch(`${getApiBase()}/api/v1/research-intelligence/research`, {
       method: "POST",
@@ -760,6 +776,66 @@ export const evidenceApi = {
     if (!res.ok) throw new Error(`Research failed: ${res.status}`);
     return res.json();
   },
+};
+
+// ── Precision / multimodal longevity endpoints ────────────────────────────────
+
+export interface CardiovascularRiskRequest {
+  age: number;
+  sex: string; // M or F
+  race?: string; // white or aa
+  biomarkers?: Record<string, number | string | boolean>;
+  bp_treatment?: boolean;
+  diabetes?: boolean;
+  smoker?: boolean;
+}
+
+export interface EpigeneticClockRequest {
+  clock_values: Record<string, number>;
+  chronological_age?: number | null;
+}
+
+export interface WearableRequest {
+  wearable_data: Record<string, number | string>;
+  patient_id?: string | null;
+}
+
+export interface LongevityFullAssessmentRequest {
+  biomarkers?: Record<string, unknown>;
+  age?: number | null;
+  chronological_age?: number | null;
+  compound_queries?: string[] | null;
+  patient_medications?: string[] | null;
+  medications?: string[] | null;
+  patient_id?: string | null;
+  variants?: Record<string, unknown> | null;
+  patient_genotype?: Record<string, unknown> | null;
+}
+
+export const precisionApi = {
+  cardiovascularRisk: (body: CardiovascularRiskRequest) =>
+    request<Record<string, any>>("/api/v1/longevity/cardiovascular_risk", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  epigeneticClock: (body: EpigeneticClockRequest) =>
+    request<Record<string, any>>("/api/v1/longevity/epigenetic_clock", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  wearableIntegration: (body: WearableRequest) =>
+    request<Record<string, any>>("/api/v1/longevity/wearable_integration", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  fullAssessment: (body: LongevityFullAssessmentRequest) =>
+    request<Record<string, any>>("/api/v1/longevity/full_assessment", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };
 
 // ── Onboarding ────────────────────────────────────────────────────────────────
