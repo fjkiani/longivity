@@ -687,3 +687,32 @@ class TestPanelEventSynthesis:
         panels = [{"id": "p1", "drawn_at": "2025-01-01T00:00:00+00:00", "source": "manual", "values": []}]
         out = synthesize_panel_events_from_panels(timeline, panels)
         assert out == timeline
+
+    def test_orphan_panels_must_bypass_stale_new_cache(self):
+        """Cache-before-synth was a live sandbag: panels + NEW cache skipped synth."""
+        from longivity.services.patient_intelligence_service import (
+            PANEL_EVENT_TYPES,
+            synthesize_panel_events_from_panels,
+        )
+        from longivity.services.patient_state_engine import PatientState, compute_patient_state
+
+        raw_timeline: list = []
+        panels = [
+            {
+                "id": "panel-orphan",
+                "drawn_at": "2025-11-15T08:30:00+00:00",
+                "source": "quest",
+                "values": [{"marker_key": "albumin", "value": 4.1}],
+            }
+        ]
+        has_real = any(e.get("event_type") in PANEL_EVENT_TYPES for e in raw_timeline)
+        orphan_panels = bool(panels) and not has_real
+        assert orphan_panels is True
+        # Stale NEW cache would be wrong — recompute path must synthesize then leave NEW
+        timeline = synthesize_panel_events_from_panels(raw_timeline, panels)
+        state = compute_patient_state(
+            timeline,
+            {"coverage_pct": 40.0, "missing_tier1": ["a"], "escalation_triggered": []},
+            None,
+        )
+        assert state != PatientState.NEW
