@@ -140,6 +140,7 @@ async def get_patient(patient_id: str, current_user: CurrentUser, db: DB):
         select(Patient).where(
             Patient.id == patient_id,
             Patient.clinic_id == current_user.clinic_id,
+            Patient.is_active == True,
         )
     )
     patient = result.scalar_one_or_none()
@@ -165,6 +166,7 @@ async def update_patient(patient_id: str, body: PatientUpdate, current_user: Cur
         select(Patient).where(
             Patient.id == patient_id,
             Patient.clinic_id == current_user.clinic_id,
+            Patient.is_active == True,
         )
     )
     patient = result.scalar_one_or_none()
@@ -183,6 +185,7 @@ async def delete_patient(patient_id: str, current_user: CurrentUser, db: DB):
         select(Patient).where(
             Patient.id == patient_id,
             Patient.clinic_id == current_user.clinic_id,
+            Patient.is_active == True,
         )
     )
     patient = result.scalar_one_or_none()

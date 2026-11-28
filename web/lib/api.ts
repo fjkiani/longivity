@@ -704,10 +704,39 @@ export interface DemoStatus {
   data_sources?: string[];
 }
 
+export interface DemoResetResult {
+  success: boolean;
+  message?: string;
+  timestamp?: string;
+  patient_count?: number;
+  email?: string;
+}
+
 export const demoApi = {
   getStatus: async (): Promise<DemoStatus> => {
     const res = await fetch(`${getApiBase()}/api/v1/demo/status`);
     if (!res.ok) throw new Error(`Demo status failed: ${res.status}`);
+    return res.json();
+  },
+
+  /**
+   * Reset demo fixtures. Key from NEXT_PUBLIC_DEMO_RESET_KEY or caller prompt —
+   * never commit secrets; header only.
+   */
+  reset: async (resetKey: string): Promise<DemoResetResult> => {
+    const key = (resetKey || "").trim();
+    if (!key) throw new Error("Demo reset key required");
+    const res = await fetch(`${getApiBase()}/api/v1/demo/reset`, {
+      method: "POST",
+      headers: {
+        "X-Demo-Reset-Key": key,
+        ...authHeaders(),
+      },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || `Demo reset failed: ${res.status}`);
+    }
     return res.json();
   },
 };
@@ -1054,12 +1083,33 @@ export interface AgentAssessRequest {
   compound_queries?: string[] | null;
 }
 
+export interface AgentPipelineStatus {
+  run_id: string;
+  audit_log?: Array<{
+    agent?: string;
+    duration_ms?: number;
+    status?: string;
+    error?: string | null;
+  }>;
+  pipeline_health?: {
+    agents_completed?: number;
+    agents_errored?: number;
+    total_duration_ms?: number;
+    overall_status?: string;
+    [key: string]: unknown;
+  };
+  registered_at?: string;
+}
+
 export const agentAssessApi = {
   run: (body: AgentAssessRequest) =>
     request<Record<string, any>>("/api/v1/longevity/agent/assess", {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  status: (runId: string) =>
+    request<AgentPipelineStatus>(`/api/v1/longevity/pipeline/status/${encodeURIComponent(runId)}`),
 };
 
 // ── Nutrition API ─────────────────────────────────────────────────────────────

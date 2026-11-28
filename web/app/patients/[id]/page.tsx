@@ -109,7 +109,10 @@ export default function PatientPage() {
   // Multi-agent
   const [agentResult, setAgentResult] = useState<any>(null);
   const [agentLoading, setAgentLoading] = useState(false);
+  const [agentStatusPolling, setAgentStatusPolling] = useState(false);
   const [wearablePreset, setWearablePreset] = useState<keyof typeof WEARABLE_PRESETS>("athletic");
+  const [archiveConfirm, setArchiveConfirm] = useState(false);
+  const [archiveLoading, setArchiveLoading] = useState(false);
 
   // Nutrition
   const [nutritionResult, setNutritionResult] = useState<any>(null);
@@ -299,6 +302,7 @@ export default function PatientPage() {
 
   async function runAgentAssess() {
     setAgentLoading(true);
+    setAgentStatusPolling(false);
     setError("");
     try {
       const latest = panels[0];
@@ -315,10 +319,46 @@ export default function PatientPage() {
         wearables: Object.keys(wearables).length ? wearables : null,
       });
       setAgentResult(result);
+
+      const runId = result?.run_id;
+      if (runId) {
+        setAgentStatusPolling(true);
+        try {
+          const status = await agentAssessApi.status(String(runId));
+          setAgentResult((prev: any) => ({
+            ...prev,
+            audit_log: status.audit_log ?? prev?.audit_log,
+            pipeline_health: status.pipeline_health ?? prev?.pipeline_health,
+            run_id: status.run_id || runId,
+          }));
+        } catch {
+          /* status poll optional — static render of assess payload is enough */
+        } finally {
+          setAgentStatusPolling(false);
+        }
+      }
     } catch (e: any) {
       setError(e.message);
     } finally {
       setAgentLoading(false);
+    }
+  }
+
+  async function archivePatient() {
+    if (!archiveConfirm) {
+      setArchiveConfirm(true);
+      return;
+    }
+    setArchiveLoading(true);
+    setError("");
+    try {
+      await patientsApi.delete(id);
+      router.push("/patients?archived=1");
+    } catch (e: any) {
+      setError(e?.message || "Archive failed");
+      setArchiveConfirm(false);
+    } finally {
+      setArchiveLoading(false);
     }
   }
 
@@ -460,6 +500,31 @@ export default function PatientPage() {
   const completeness = agentResult?.completeness || agentResult?.data_completeness;
   const pipelineHealth = agentResult?.pipeline_health;
   const auditLog = agentResult?.audit_log;
+  const agentsRun: string[] = Array.isArray(agentResult?.agents_run)
+    ? agentResult.agents_run
+    : Array.isArray(pipelineHealth?.agents_run)
+      ? pipelineHealth.agents_run
+      : [];
+  const agentErrors: string[] = Array.isArray(agentResult?.errors) ? agentResult.errors : [];
+  const reportKeys = agentResult
+    ? Object.keys(agentResult).filter((k) => !["audit_log", "pipeline_health"].includes(k))
+    : [];
+  const agentsCompleted =
+    pipelineHealth?.agents_completed ??
+    (Array.isArray(auditLog) ? auditLog.length : agentsRun.length) ??
+    0;
+  const agentsErrored =
+    pipelineHealth?.agents_errored ??
+    (Array.isArray(auditLog) ? auditLog.filter((e: any) => e?.status === "error").length : 0);
+  const pipelineOverall = String(pipelineHealth?.overall_status || (agentsErrored > 0 ? "degraded" : "healthy"));
+  const completenessScore =
+    typeof completeness === "number"
+      ? completeness
+      : completeness?.total_score ??
+        completeness?.score ??
+        completeness?.data_completeness_score ??
+        agentResult?.data_completeness_score ??
+        null;
 
   return (
     <div className="flex h-screen clinic-shell">
@@ -514,6 +579,31 @@ export default function PatientPage() {
                 >
                   Upload Labs
                 </Link>
+                <button
+                  type="button"
+                  onClick={archivePatient}
+                  disabled={archiveLoading}
+                  className={`text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors border ${
+                    archiveConfirm
+                      ? "border-red-600 bg-red-50 text-red-800"
+                      : "border-[var(--border-strong)] text-[var(--ink-muted)] hover:text-red-700 hover:border-red-400"
+                  } disabled:opacity-50`}
+                >
+                  {archiveLoading
+                    ? "Archiving…"
+                    : archiveConfirm
+                      ? "Confirm archive"
+                      : "Archive Patient"}
+                </button>
+                {archiveConfirm && !archiveLoading && (
+                  <button
+                    type="button"
+                    onClick={() => setArchiveConfirm(false)}
+                    className="text-sm text-[var(--ink-muted)] hover:text-[var(--ink)] px-2"
+                  >
+                    Cancel
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1339,28 +1429,137 @@ export default function PatientPage() {
                   </div>
 
                   <div className="clinic-panel p-4">
-                    <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Pipeline Health</h4>
-                    {pipelineHealth ? (
-                      <pre className="text-xs overflow-auto max-h-40 text-[var(--ink)]">{JSON.stringify(pipelineHealth, null, 2)}</pre>
-                    ) : (
+                    <div className="flex items-start justify-between gap-3 mb-3">
+                      <div>
+                        <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide">
+                          Pipeline Health
+                        </h4>
+                        <p className="text-xs text-[var(--ink-muted)] mt-1">
+                          Agents run, errors, and data completeness — clinician summary
+                          {agentStatusPolling ? " · refreshing status…" : ""}
+                          {agentResult?.run_id ? (
+                            <span className="font-mono ml-1">· run {String(agentResult.run_id).slice(0, 8)}</span>
+                          ) : null}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-xs font-semibold px-2 py-1 rounded-md border ${
+                          pipelineOverall === "healthy"
+                            ? "border-[var(--accent)]/40 text-[var(--accent)] bg-[var(--accent-soft)]"
+                            : "border-amber-300 text-amber-900 bg-amber-50"
+                        }`}
+                      >
+                        {pipelineOverall}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm mb-4">
+                      <div>
+                        <div className="text-xs text-[var(--ink-muted)]">Agents run</div>
+                        <div className="font-display text-xl font-semibold text-[var(--ink)]">
+                          {agentsCompleted}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-[var(--ink-muted)]">Failures</div>
+                        <div className="font-display text-xl font-semibold text-[var(--ink)]">
+                          {agentsErrored}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-[var(--ink-muted)]">Duration</div>
+                        <div className="font-display text-xl font-semibold text-[var(--ink)]">
+                          {pipelineHealth?.total_duration_ms != null
+                            ? `${Math.round(Number(pipelineHealth.total_duration_ms))} ms`
+                            : "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-[var(--ink-muted)]">Completeness</div>
+                        <div className="font-display text-xl font-semibold text-[var(--ink)]">
+                          {completenessScore != null ? completenessScore : "—"}
+                          {completenessScore != null ? (
+                            <span className="text-xs font-normal text-[var(--ink-muted)] ml-1">/100</span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                    {agentsRun.length > 0 && (
+                      <div className="mb-3">
+                        <div className="text-xs text-[var(--ink-muted)] mb-1">Agent sequence</div>
+                        <p className="text-xs text-[var(--ink)] leading-relaxed">
+                          {agentsRun.map((a) => a.replace(/_/g, " ")).join(" → ")}
+                        </p>
+                      </div>
+                    )}
+                    {agentErrors.length > 0 && (
+                      <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-2">
+                        <div className="text-xs font-semibold text-amber-900 mb-1">Pipeline errors</div>
+                        <ul className="text-xs text-amber-900 space-y-1 list-disc pl-4">
+                          {agentErrors.slice(0, 8).map((err, i) => (
+                            <li key={i}>{err}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {reportKeys.length > 0 && (
+                      <div>
+                        <div className="text-xs text-[var(--ink-muted)] mb-1">Report sections returned</div>
+                        <p className="text-xs text-[var(--ink)] leading-relaxed">
+                          {reportKeys.map((k) => k.replace(/_/g, " ")).join(" · ")}
+                        </p>
+                      </div>
+                    )}
+                    {!pipelineHealth && !agentsRun.length && (
                       <p className="text-sm text-[var(--ink-muted)]">No pipeline health payload</p>
                     )}
                   </div>
 
                   <div className="clinic-panel p-4">
-                    <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">Audit Log</h4>
+                    <h4 className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide mb-2">
+                      Audit Log
+                    </h4>
                     {Array.isArray(auditLog) && auditLog.length > 0 ? (
                       <ul className="space-y-2 text-sm">
-                        {auditLog.map((entry: any, i: number) => (
-                          <li key={i} className="border border-[var(--border)] rounded-lg p-2">
-                            <span className="font-medium text-[var(--ink)]">
-                              {entry.agent || entry.step || entry.name || `step ${i + 1}`}
-                            </span>
-                            <span className="text-[var(--ink-muted)] ml-2 text-xs">
-                              {entry.status || entry.message || formatAny(entry).slice(0, 120)}
-                            </span>
-                          </li>
-                        ))}
+                        {auditLog.map((entry: any, i: number) => {
+                          const ok = entry.status === "ok";
+                          const failed = entry.status === "error";
+                          return (
+                            <li
+                              key={i}
+                              className="flex items-start justify-between gap-3 border border-[var(--border)] rounded-lg p-2.5"
+                            >
+                              <div>
+                                <div className="font-medium text-[var(--ink)]">
+                                  {(entry.agent || entry.step || entry.name || `step ${i + 1}`).replace(
+                                    /_/g,
+                                    " "
+                                  )}
+                                </div>
+                                {entry.error && (
+                                  <p className="text-xs text-red-700 mt-1">{entry.error}</p>
+                                )}
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span
+                                  className={`text-xs font-semibold px-2 py-0.5 rounded ${
+                                    ok
+                                      ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                                      : failed
+                                        ? "bg-red-50 text-red-700"
+                                        : "bg-[var(--muted)] text-[var(--ink-muted)]"
+                                  }`}
+                                >
+                                  {entry.status || "—"}
+                                </span>
+                                {entry.duration_ms != null && (
+                                  <div className="text-xs text-[var(--ink-muted)] mt-1 font-mono">
+                                    {entry.duration_ms} ms
+                                  </div>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
                       </ul>
                     ) : (
                       <p className="text-sm text-[var(--ink-muted)]">No audit log</p>

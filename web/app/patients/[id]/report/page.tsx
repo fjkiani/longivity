@@ -7,10 +7,15 @@ import {
   patientsApi,
   panelsApi,
   assessmentApi,
+  precisionApi,
+  intelligenceApi,
+  timelineApi,
   Patient,
   Panel,
   Assessment,
   MrAnchor,
+  IntelligenceResponse,
+  TimelineEvent,
 } from "@/lib/api";
 import { isAuthenticated } from "@/lib/auth";
 import Sidebar from "@/components/Sidebar";
@@ -54,6 +59,46 @@ function formatMrAnchor(anchor: MrAnchor | string | null | undefined): string | 
   return bits.length ? bits.join(" · ") : anchor.note || null;
 }
 
+function panelValue(panel: Panel | null | undefined, keys: string[]): number | undefined {
+  if (!panel?.values?.length) return undefined;
+  for (const key of keys) {
+    const hit = panel.values.find(
+      (v) => v.marker_key === key || v.marker_key.replace(/_/g, "") === key.replace(/_/g, "")
+    );
+    if (hit && Number.isFinite(hit.value)) return hit.value;
+  }
+  return undefined;
+}
+
+function toSexCode(sex: string | null | undefined): "M" | "F" | null {
+  if (!sex) return null;
+  const s = sex.toLowerCase();
+  if (s === "m" || s === "male") return "M";
+  if (s === "f" || s === "female") return "F";
+  return null;
+}
+
+/** Compounds with a start event and no later stop for the same compound_id. */
+function activeCompoundsFromTimeline(events: TimelineEvent[]): Array<{ id: string; label: string }> {
+  const sorted = [...events].sort((a, b) => (a.event_at < b.event_at ? 1 : -1));
+  const decided = new Set<string>();
+  const active: Array<{ id: string; label: string }> = [];
+  for (const e of sorted) {
+    const cid = String(e.payload?.compound_id || "");
+    if (!cid || decided.has(cid)) continue;
+    if (e.event_type === "compound_stopped") {
+      decided.add(cid);
+    } else if (e.event_type === "compound_started") {
+      decided.add(cid);
+      const label =
+        String(e.payload?.display_name || e.payload?.compound_name || e.summary || cid).trim() ||
+        cid;
+      active.push({ id: cid, label });
+    }
+  }
+  return active;
+}
+
 export default function ClinicalReportPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -61,6 +106,10 @@ export default function ClinicalReportPage() {
   const [panels, setPanels] = useState<Panel[]>([]);
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [longitudinal, setLongitudinal] = useState<any>(null);
+  const [cardioRisk, setCardioRisk] = useState<Record<string, any> | null>(null);
+  const [fullAssessment, setFullAssessment] = useState<Record<string, any> | null>(null);
+  const [intel, setIntel] = useState<IntelligenceResponse | null>(null);
+  const [activeCompounds, setActiveCompounds] = useState<Array<{ id: string; label: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -75,12 +124,64 @@ export default function ClinicalReportPage() {
       panelsApi.list(id),
       assessmentApi.getAssessment(id).catch(() => null),
       assessmentApi.getLongitudinal(id).catch(() => null),
+      intelligenceApi.getPatientIntelligence(id).catch(() => null),
+      timelineApi.getTimeline(id).catch(() => null),
     ])
-      .then(([p, pnls, a, l]) => {
+      .then(async ([p, pnls, a, l, intelRes, timeline]) => {
         setPatient(p);
         setPanels(pnls);
         setAssessment(a);
         setLongitudinal(l);
+        setIntel(intelRes);
+        setActiveCompounds(activeCompoundsFromTimeline(timeline?.events || []));
+
+        const latest = pnls[0] || null;
+        const sexCode = toSexCode(p.sex);
+        const age = p.age;
+        const tc = panelValue(latest, ["total_cholesterol", "total_chol", "cholesterol"]);
+        const hdl = panelValue(latest, ["hdl_cholesterol", "hdl"]);
+        const sbp = panelValue(latest, ["systolic_bp", "sbp"]) ?? 122;
+
+        const biomarkerDict: Record<string, number> = {};
+        (latest?.values || []).forEach((v) => {
+          if (Number.isFinite(v.value)) biomarkerDict[v.marker_key] = v.value;
+        });
+
+        const tasks: Promise<void>[] = [];
+
+        if (age != null && sexCode && tc != null && hdl != null) {
+          tasks.push(
+            precisionApi
+              .cardiovascularRisk({
+                age,
+                sex: sexCode,
+                biomarkers: {
+                  total_cholesterol: tc,
+                  hdl_cholesterol: hdl,
+                  systolic_bp: sbp,
+                },
+              })
+              .then((r) => setCardioRisk(r))
+              .catch(() => setCardioRisk(null))
+          );
+        }
+
+        if (Object.keys(biomarkerDict).length > 0 || age != null) {
+          tasks.push(
+            precisionApi
+              .fullAssessment({
+                biomarkers: biomarkerDict,
+                age: age ?? undefined,
+                chronological_age: age ?? undefined,
+                sex: p.sex ?? undefined,
+                patient_id: id,
+              })
+              .then((r) => setFullAssessment(r))
+              .catch(() => setFullAssessment(null))
+          );
+        }
+
+        await Promise.all(tasks);
       })
       .catch((e) => setError(e.message || "Failed to load report"))
       .finally(() => setLoading(false));
@@ -128,6 +229,31 @@ export default function ClinicalReportPage() {
   const accel = pheno?.phenoage_acceleration ?? pheno?.age_acceleration ?? null;
   const traj = longitudinal?.phenoage_trajectory || [];
 
+  const genetic =
+    fullAssessment?.genetic_profile ||
+    (assessment as any)?.genetic_profile ||
+    (assessment as any)?.genetic_result ||
+    null;
+  const dnaRepair =
+    fullAssessment?.dna_repair_capacity ||
+    (assessment as any)?.dna_repair_capacity ||
+    null;
+  const dexa =
+    fullAssessment?.body_composition ||
+    (assessment as any)?.body_composition ||
+    null;
+  const apoe = genetic?.apoe_status;
+  const dnaInner =
+    dnaRepair?.dna_repair_capacity ||
+    (dnaRepair?.overall != null ? dnaRepair : null);
+
+  const nextAction = intel?.next_action;
+  const tenYear =
+    cardioRisk?.ten_year_ascvd_risk_pct ??
+    cardioRisk?.ascvd_10yr_risk ??
+    cardioRisk?.risk_pct ??
+    null;
+
   return (
     <div className="flex min-h-screen clinic-shell">
       <div className="no-print">
@@ -174,6 +300,56 @@ export default function ClinicalReportPage() {
 
           <section className="report-section mb-10">
             <h2 className="font-display text-xl font-semibold text-[var(--ink)] mb-3">
+              Care Plan Snapshot
+            </h2>
+            <p className="text-sm text-[var(--ink-muted)] mb-4">
+              Intelligence next action and active compounds from the clinical timeline.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+              <div>
+                <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">Next action</div>
+                {nextAction ? (
+                  <div>
+                    <div className="font-medium text-[var(--ink)]">{nextAction.label}</div>
+                    {nextAction.reason && (
+                      <p className="mt-1 text-[var(--ink-muted)] text-xs leading-relaxed">
+                        {nextAction.reason}
+                      </p>
+                    )}
+                    {intel?.current_state_label && (
+                      <p className="mt-2 text-xs text-[var(--ink-muted)]">
+                        State: {intel.current_state_label}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[var(--ink-muted)]">No scored next action yet — refresh clinic intelligence.</p>
+                )}
+              </div>
+              <div>
+                <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                  Active compound
+                </div>
+                {activeCompounds.length > 0 ? (
+                  <ul className="space-y-1">
+                    {activeCompounds.map((c) => (
+                      <li key={c.id} className="text-[var(--ink)]">
+                        {c.label.replace(/_/g, " ")}
+                        <span className="text-xs text-[var(--ink-muted)] ml-2 font-mono">{c.id}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[var(--ink-muted)]">
+                    No active compound (started without a later stop) on the timeline.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="report-section mb-10">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink)] mb-3">
               Biological Age Summary
             </h2>
             <p className="text-sm text-[var(--ink-muted)] mb-4">
@@ -211,6 +387,141 @@ export default function ClinicalReportPage() {
                 {traj[traj.length - 1]?.phenoage_estimate != null
                   ? Number(traj[traj.length - 1].phenoage_estimate).toFixed(1)
                   : "—"}
+              </p>
+            )}
+          </section>
+
+          <section className="report-section mb-10">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink)] mb-3">
+              Cardiovascular Risk
+            </h2>
+            <p className="text-sm text-[var(--ink-muted)] mb-4">
+              10-year ASCVD pooled cohort equations — Goff et al. 2014 · PMID 24222018. SBP defaults to
+              122 mmHg when not on panel.
+            </p>
+            {cardioRisk ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                <div>
+                  <div className="text-xs text-[var(--ink-muted)]">10-year ASCVD</div>
+                  <div className="font-display text-2xl font-semibold text-[var(--ink)]">
+                    {tenYear != null ? `${Number(tenYear).toFixed(1)}%` : "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[var(--ink-muted)]">Category</div>
+                  <div className="font-display text-lg font-semibold text-[var(--ink)]">
+                    {cardioRisk.risk_category || cardioRisk.status || "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[var(--ink-muted)]">Provenance</div>
+                  <div className="text-xs text-[var(--ink-muted)] leading-relaxed mt-1">
+                    {cardioRisk.provenance || "Goff et al. 2014 (PMID 24222018)"}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--ink-muted)]">
+                Insufficient lipids for ASCVD (need age, sex, total cholesterol, and HDL).
+              </p>
+            )}
+          </section>
+
+          <section className="report-section mb-10">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink)] mb-3">
+              Genomics
+            </h2>
+            <p className="text-sm text-[var(--ink-muted)] mb-4">
+              APOE diplotype and DNA-repair capacity when genotype data is available (RUO).
+            </p>
+            {genetic || dnaInner ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+                <div>
+                  <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">APOE</div>
+                  {apoe ? (
+                    <div>
+                      <div className="font-display text-lg font-semibold text-[var(--ink)]">
+                        {apoe.diplotype || apoe.status || apoe.label || "—"}
+                      </div>
+                      {(apoe.risk_note || apoe.interpretation || apoe.summary) && (
+                        <p className="mt-1 text-xs text-[var(--ink-muted)] leading-relaxed">
+                          {apoe.risk_note || apoe.interpretation || apoe.summary}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[var(--ink-muted)]">APOE not scored — genotype not provided.</p>
+                  )}
+                </div>
+                <div>
+                  <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                    DNA repair
+                  </div>
+                  {dnaInner ? (
+                    <div>
+                      <div className="font-display text-lg font-semibold text-[var(--ink)]">
+                        {dnaInner.overall_band ||
+                          (dnaInner.overall != null ? String(dnaInner.overall) : "SCORED")}
+                      </div>
+                      {dnaInner.summary && (
+                        <p className="mt-1 text-xs text-[var(--ink-muted)] leading-relaxed">
+                          {dnaInner.summary}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[var(--ink-muted)]">DNA repair not scored — genotype not provided.</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--ink-muted)]">
+                No genomics block on file. Run Precision Clocks with a genotype preset to populate.
+              </p>
+            )}
+          </section>
+
+          <section className="report-section mb-10">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink)] mb-3">
+              Body Composition (DEXA)
+            </h2>
+            <p className="text-sm text-[var(--ink-muted)] mb-4">
+              Sarcopenia, visceral fat, body fat, and bone density when DEXA inputs are present.
+            </p>
+            {dexa && (dexa.status === "SUCCESS" || dexa.sarcopenia || dexa.visceral_fat) ? (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div>
+                  <div className="text-xs text-[var(--ink-muted)]">ALMI / Sarcopenia</div>
+                  <div className="font-medium text-[var(--ink)] mt-1">
+                    {dexa.almi_kg_m2 != null ? Number(dexa.almi_kg_m2).toFixed(2) : "—"}
+                    {dexa.sarcopenia?.tier ? ` · ${dexa.sarcopenia.tier}` : ""}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[var(--ink-muted)]">Visceral fat</div>
+                  <div className="font-medium text-[var(--ink)] mt-1">
+                    {dexa.visceral_fat?.cm2 != null ? `${dexa.visceral_fat.cm2} cm²` : "—"}
+                    {dexa.visceral_fat?.tier ? ` · ${dexa.visceral_fat.tier}` : ""}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[var(--ink-muted)]">Body fat</div>
+                  <div className="font-medium text-[var(--ink)] mt-1">
+                    {dexa.body_fat?.percent != null ? `${dexa.body_fat.percent}%` : "—"}
+                    {dexa.body_fat?.tier ? ` · ${dexa.body_fat.tier}` : ""}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[var(--ink-muted)]">Bone density</div>
+                  <div className="font-medium text-[var(--ink)] mt-1">
+                    T {dexa.bone_density?.t_score ?? "—"}
+                    {dexa.bone_density?.tier ? ` · ${dexa.bone_density.tier}` : ""}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--ink-muted)]">
+                No DEXA / body-composition inputs on this chart.
               </p>
             )}
           </section>
