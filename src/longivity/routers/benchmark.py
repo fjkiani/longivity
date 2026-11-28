@@ -134,7 +134,10 @@ async def get_trust_anchors():
             "id": anchor["id"],
             "name": anchor["name"],
             "citation": anchor.get("citation", {}),
-            "key_claim": anchor.get("key_claim", ""),
+            # trust_anchors.json uses "claim"; accept key_claim alias
+            "key_claim": anchor.get("key_claim") or anchor.get("claim", ""),
+            "evidence_tier": anchor.get("evidence_tier"),
+            "is_proxy": bool(anchor.get("is_proxy") or (anchor.get("mr_details") or {}).get("is_proxy")),
         })
 
     return {

@@ -15,6 +15,7 @@ import { getApiBase } from "@/lib/api";
 type AnchorType =
   | "DETERMINISTIC_FORMULA"
   | "MR_VALIDATED"
+  | "MR_PROXY"
   | "PUBLISHED_THRESHOLD"
   | "DETERMINISTIC_LOOKUP";
 
@@ -33,6 +34,8 @@ interface AnchorSummary {
   name: string;
   citation: Citation;
   key_claim: string;
+  evidence_tier?: string;
+  is_proxy?: boolean;
 }
 
 interface TrustData {
@@ -46,6 +49,7 @@ interface TrustData {
 const TYPE_LABELS: Record<AnchorType, string> = {
   DETERMINISTIC_FORMULA: "Deterministic Formula",
   MR_VALIDATED: "Mendelian Randomization",
+  MR_PROXY: "MR Pathway Proxy",
   PUBLISHED_THRESHOLD: "Published Threshold",
   DETERMINISTIC_LOOKUP: "Deterministic Lookup",
 };
@@ -53,6 +57,7 @@ const TYPE_LABELS: Record<AnchorType, string> = {
 const TYPE_COLORS: Record<AnchorType, string> = {
   DETERMINISTIC_FORMULA: "bg-sky-100 text-sky-800 border-sky-200",
   MR_VALIDATED: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  MR_PROXY: "bg-amber-50 text-amber-900 border-amber-200",
   PUBLISHED_THRESHOLD: "bg-amber-100 text-amber-800 border-amber-200",
   DETERMINISTIC_LOOKUP: "bg-teal-100 text-teal-800 border-teal-200",
 };
@@ -107,6 +112,17 @@ const STATIC_FALLBACK: TrustData = {
         name: "Omega-3 → epigenetic age (MR)",
         citation: { pmid: "34594029", year: 2021, authors: "Timmers et al." },
         key_claim: "Mendelian randomization supports causal omega-3 effects on aging clocks.",
+      },
+    ],
+    MR_PROXY: [
+      {
+        id: "mr-metformin",
+        name: "Fasting glucose → PhenoAge (metformin pathway proxy)",
+        citation: { pmid: "34385711", year: 2021, authors: "Dugué et al." },
+        key_claim:
+          "Pathway proxy MR for metformin — not direct compound MR_VALIDATED; compound itself is RCT-tier.",
+        evidence_tier: "MR_PROXY",
+        is_proxy: true,
       },
     ],
     PUBLISHED_THRESHOLD: [
@@ -190,8 +206,8 @@ export function TrustAnchorPanel() {
             {data.total_anchors} anchors · v{data.version || "0.5.0"} · RUO · Longevity
           </p>
         </div>
-        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 border border-emerald-200">
-          {usedFallback ? "Static fallback" : "All anchors verified"}
+        <span className="rounded-full bg-[var(--muted)] px-3 py-1 text-xs font-medium text-[var(--ink-muted)] border border-[var(--border)]">
+          {usedFallback ? "Static fallback" : "Pinned manifest"}
         </span>
       </div>
 
@@ -227,14 +243,20 @@ export function TrustAnchorPanel() {
             <div key={anchor.id} className="px-6 py-4 hover:bg-[var(--muted)]/60 transition-colors">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border ${
-                        TYPE_COLORS[anchor.type as AnchorType]
+                        TYPE_COLORS[anchor.type as AnchorType] ||
+                        "bg-[var(--muted)] text-[var(--ink-muted)] border-[var(--border)]"
                       }`}
                     >
-                      {TYPE_LABELS[anchor.type as AnchorType]}
+                      {TYPE_LABELS[anchor.type as AnchorType] || anchor.type}
                     </span>
+                    {(anchor.is_proxy || anchor.evidence_tier === "MR_PROXY") && (
+                      <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium border border-amber-200 bg-amber-50 text-amber-900">
+                        MR_PROXY — not direct compound MR
+                      </span>
+                    )}
                     <span className="text-xs text-[var(--ink-muted)] font-mono">{anchor.id}</span>
                   </div>
                   <p className="text-sm font-medium text-[var(--ink)] truncate">{anchor.name}</p>

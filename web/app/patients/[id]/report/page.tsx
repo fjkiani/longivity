@@ -361,65 +361,115 @@ export default function ClinicalReportPage() {
               Clinical Profile
             </h2>
             <p className="text-sm text-[var(--ink-muted)] mb-4">
-              Medications, wearables, and epigenetic clocks from the patient clinical spine.
+              Medications, wearables, epigenetic clocks, DEXA body-comp, and nutrition protocol from
+              the patient clinical spine.
             </p>
             {clinicalProfile ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
-                <div>
-                  <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
-                    Medications
+              <div className="space-y-6 text-sm">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                      Medications
+                    </div>
+                    {(clinicalProfile.medications || []).length > 0 ? (
+                      <ul className="space-y-1">
+                        {clinicalProfile.medications.map((m) => (
+                          <li key={m} className="text-[var(--ink)]">
+                            {m}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[var(--ink-muted)]">None recorded.</p>
+                    )}
                   </div>
-                  {(clinicalProfile.medications || []).length > 0 ? (
-                    <ul className="space-y-1">
-                      {clinicalProfile.medications.map((m) => (
-                        <li key={m} className="text-[var(--ink)]">
-                          {m}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-[var(--ink-muted)]">None recorded.</p>
-                  )}
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                      Wearables
+                    </div>
+                    {clinicalProfile.wearables &&
+                    Object.keys(clinicalProfile.wearables).length > 0 ? (
+                      <ul className="space-y-1">
+                        {Object.entries(clinicalProfile.wearables).map(([k, v]) => (
+                          <li key={k} className="flex justify-between gap-3">
+                            <span className="text-[var(--ink-muted)] capitalize">
+                              {k.replace(/_/g, " ")}
+                            </span>
+                            <span className="font-mono text-[var(--ink)]">{String(v)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[var(--ink-muted)]">None recorded.</p>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                      Epigenetic clocks
+                    </div>
+                    {clinicalProfile.epigenetic_clocks &&
+                    Object.keys(clinicalProfile.epigenetic_clocks).length > 0 ? (
+                      <ul className="space-y-1">
+                        {Object.entries(clinicalProfile.epigenetic_clocks).map(([k, v]) => (
+                          <li key={k} className="flex justify-between gap-3">
+                            <span className="text-[var(--ink-muted)] capitalize">
+                              {k.replace(/_/g, " ")}
+                            </span>
+                            <span className="font-mono text-[var(--ink)]">{String(v)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[var(--ink-muted)]">None recorded.</p>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
-                    Wearables
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                      Body composition (profile)
+                    </div>
+                    {clinicalProfile.body_comp &&
+                    Object.keys(clinicalProfile.body_comp).length > 0 ? (
+                      <ul className="space-y-1">
+                        {Object.entries(clinicalProfile.body_comp).map(([k, v]) => (
+                          <li key={k} className="flex justify-between gap-3">
+                            <span className="text-[var(--ink-muted)] capitalize">
+                              {k.replace(/_/g, " ")}
+                            </span>
+                            <span className="font-mono text-[var(--ink)]">{String(v)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[var(--ink-muted)]">None recorded.</p>
+                    )}
                   </div>
-                  {clinicalProfile.wearables &&
-                  Object.keys(clinicalProfile.wearables).length > 0 ? (
-                    <ul className="space-y-1">
-                      {Object.entries(clinicalProfile.wearables).map(([k, v]) => (
-                        <li key={k} className="flex justify-between gap-3">
-                          <span className="text-[var(--ink-muted)] capitalize">
-                            {k.replace(/_/g, " ")}
-                          </span>
-                          <span className="font-mono text-[var(--ink)]">{String(v)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-[var(--ink-muted)]">None recorded.</p>
-                  )}
-                </div>
-                <div>
-                  <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
-                    Epigenetic clocks
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-[var(--ink-muted)] mb-1">
+                      Nutrition protocol
+                    </div>
+                    {clinicalProfile.active_nutrition_protocol ? (
+                      <div className="text-[var(--ink)]">
+                        <p className="capitalize">
+                          {String(
+                            clinicalProfile.active_nutrition_protocol.preset || "custom"
+                          ).replace(/_/g, " ")}
+                        </p>
+                        {Array.isArray(clinicalProfile.active_nutrition_protocol.foods) &&
+                          clinicalProfile.active_nutrition_protocol.foods.length > 0 && (
+                            <p className="text-xs text-[var(--ink-muted)] mt-1">
+                              Foods:{" "}
+                              {clinicalProfile.active_nutrition_protocol.foods
+                                .map(String)
+                                .join(", ")}
+                            </p>
+                          )}
+                      </div>
+                    ) : (
+                      <p className="text-[var(--ink-muted)]">None recorded.</p>
+                    )}
                   </div>
-                  {clinicalProfile.epigenetic_clocks &&
-                  Object.keys(clinicalProfile.epigenetic_clocks).length > 0 ? (
-                    <ul className="space-y-1">
-                      {Object.entries(clinicalProfile.epigenetic_clocks).map(([k, v]) => (
-                        <li key={k} className="flex justify-between gap-3">
-                          <span className="text-[var(--ink-muted)] capitalize">
-                            {k.replace(/_/g, " ")}
-                          </span>
-                          <span className="font-mono text-[var(--ink)]">{String(v)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-[var(--ink-muted)]">None recorded.</p>
-                  )}
                 </div>
               </div>
             ) : (

@@ -411,7 +411,7 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
     setProfileHint("");
     try {
       const variantDict = variantsToDict(variants);
-      await patientsApi.putClinicalProfile(patientId, {
+      const profileRes = await patientsApi.putClinicalProfile(patientId, {
         body_comp: bodyComp,
         genetics: {
           variants: variantDict,
@@ -420,7 +420,14 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
             : {}),
         },
       });
-      setProfileHint("Genetics / DEXA saved to clinical profile");
+      if (profileRes?.clinical_profile?.body_comp) {
+        // Confirm GET/PUT spine retained DEXA keys (Wave 19 truth)
+        setProfileHint(
+          `Genetics / DEXA saved (${Object.keys(profileRes.clinical_profile.body_comp).length} body-comp keys)`
+        );
+      } else {
+        setProfileHint("Genetics / DEXA saved to clinical profile");
+      }
       const payload: Record<string, unknown> = {
         patient_id: patientId,
         age: chronoAge,

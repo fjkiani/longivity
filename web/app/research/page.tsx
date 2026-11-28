@@ -106,11 +106,20 @@ function pubmedUrl(pmid: string) {
 }
 
 function tierTone(tier: string | undefined): string {
+  // Wave 17 canonical scale — never paint STRONG/TIER_1 as MR_VALIDATED
   const t = (tier || "").toUpperCase().replace(/\s+/g, "_");
-  if (t === "MR_VALIDATED" || t.includes("STRONG") || t.includes("TIER_1"))
+  if (t === "MR_VALIDATED")
     return "text-[var(--accent)] bg-[var(--accent-soft)] border-[var(--accent)]/30";
   if (t === "MR_PROXY") return "text-amber-800 bg-amber-50 border-amber-200";
-  if (t === "RCT" || t.includes("MODERATE") || t.includes("TIER_2"))
+  if (
+    t === "RCT" ||
+    t === "STRONG" ||
+    t === "MODERATE" ||
+    t === "TIER_1_STRONG" ||
+    t === "TIER_2_MODERATE" ||
+    t.includes("TIER_1") ||
+    t.includes("TIER_2")
+  )
     return "text-blue-800 bg-blue-50 border-blue-100";
   if (
     t === "OBSERVATIONAL" ||
@@ -119,6 +128,8 @@ function tierTone(tier: string | undefined): string {
     t.includes("TIER_3")
   )
     return "text-orange-800 bg-orange-50 border-orange-100";
+  if (t === "INSUFFICIENT" || t === "NON_SYNTHESIZED")
+    return "text-[var(--ink-muted)] bg-[var(--muted)] border-[var(--border)]";
   return "text-[var(--ink-muted)] bg-[var(--muted)] border-[var(--border)]";
 }
 

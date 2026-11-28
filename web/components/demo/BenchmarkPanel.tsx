@@ -77,6 +77,12 @@ export default function BenchmarkPanel() {
         </p>
       )}
 
+      <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+        Live rates below are from pinned cohort/eval artifacts. Assertion bands are clinically
+        grounded (e.g. ASCVD untreated age-55 bands — never a trivial 0–100% rubber-stamp). A high
+        pass rate means the pinned checks passed, not universal clinical validation.
+      </p>
+
       {(cohorts || evals) && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="clinic-panel p-4">
