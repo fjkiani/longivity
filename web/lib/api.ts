@@ -163,6 +163,9 @@ export interface MrAnchor {
   doi?: string;
   pmid?: string | number;
   note?: string;
+  exposure?: string;
+  is_proxy?: boolean;
+  proxy_exposure?: string;
 }
 
 export interface Assessment {
@@ -1085,10 +1088,12 @@ export interface ResearchQueryResponse {
   query?: string;
   synthesis?: string;
   summary?: string;
+  synthesis_title?: string;
   papers?: ResearchPaper[];
   evidence_tier?: string;
   confidence?: number;
   fallback?: boolean;
+  abstract_digest?: boolean;
   [key: string]: unknown;
 }
 

@@ -46,11 +46,11 @@ MARCUS = PatientArchetype(
         "58-year-old male. A1c 7.8%, fasting insulin 22 µU/mL, glucose 142 mg/dL. "
         "GP said 'watch your diet.' PhenoAge catches 15+ years of hidden biological aging. "
         "Glucose is the #1 PhenoAge accelerator by coefficient (0.1953, PMID 29676998). "
-        "System must rank Metformin (MR_VALIDATED, IVW p=0.02) above Berberine (RCT)."
+        "System must rank Metformin (RCT; glucose→PhenoAge MR is PROXY only) with Berberine (RCT)."
     ),
     stress_test=(
         "Does the system catch 15+ years of biological aging in a patient whose GP said "
-        "'A1c is a bit high'? Does MR_VALIDATED rank above RCT for same hallmark?"
+        "'A1c is a bit high'? Is Metformin labeled RCT (not MR_VALIDATED) for the glucose-MR proxy?"
     ),
     payload={
         "age": 58,
@@ -75,7 +75,7 @@ MARCUS = PatientArchetype(
         "PhenoAge > 70yr (acceleration > 12yr)",
         "nutrient_sensing hallmark active (glucose coefficient 0.1953)",
         "altered_intercellular_communication hallmark active (CRP 4.8)",
-        "Metformin tier=MR_VALIDATED (Dugué 2021, PMID 34385711)",
+        "Metformin tier=RCT (glucose-MR proxy Dugué 2021, PMID 34385711 — not MR_VALIDATED)",
         "Berberine tier=RCT (PMID 34956436)",
         "10yr mortality > 25%",
     ],

@@ -148,7 +148,7 @@ function PatientPageInner() {
   const [selectedPanelIdx, setSelectedPanelIdx] = useState(0);
   const [panelDeleting, setPanelDeleting] = useState(false);
 
-  // Multi-agent
+  // Clinical pipeline
   const [agentResult, setAgentResult] = useState<any>(null);
   const [agentLoading, setAgentLoading] = useState(false);
   const [agentStatusPolling, setAgentStatusPolling] = useState(false);
@@ -483,9 +483,9 @@ function PatientPageInner() {
     setCompoundDetail(null);
     try {
       const foods = DIET_PRESETS[key];
-      await patientsApi
-        .putClinicalProfile(id, { active_nutrition_protocol: { preset: key, foods } })
-        .catch(() => null);
+      await patientsApi.putClinicalProfile(id, {
+        active_nutrition_protocol: { preset: key, foods },
+      });
       const result = await nutritionApi.analyzeDiet(
         foods,
         patient?.age,

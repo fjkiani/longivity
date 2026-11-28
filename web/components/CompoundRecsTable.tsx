@@ -176,6 +176,17 @@ export default function CompoundRecsTable({ recs, patientId, onCompoundStarted }
                   >
                     {evidenceTierLabel(rec.evidence_tier)}
                   </span>
+                  {typeof rec.mr_anchor === "object" && rec.mr_anchor?.is_proxy && (
+                    <span
+                      className={cn(
+                        "text-xs px-2 py-0.5 rounded-full border font-medium",
+                        evidenceTierColor("MR_PROXY")
+                      )}
+                      title="Pathway proxy MR — not direct compound Mendelian randomization"
+                    >
+                      {evidenceTierLabel("MR_PROXY")}
+                    </span>
+                  )}
                   {formatDose(rec.dose) && (
                     <span className="text-xs text-[var(--ink-muted)] font-mono">
                       Dose: {formatDose(rec.dose)}

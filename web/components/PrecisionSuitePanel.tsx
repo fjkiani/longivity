@@ -411,18 +411,16 @@ export default function PrecisionSuitePanel({ patientId, age, sex, panel }: Prop
     setProfileHint("");
     try {
       const variantDict = variantsToDict(variants);
-      await patientsApi
-        .putClinicalProfile(patientId, {
-          body_comp: bodyComp,
-          genetics: {
-            variants: variantDict,
-            ...(Object.keys(patientGenotype).length
-              ? { patient_genotype: patientGenotype }
-              : {}),
-          },
-        })
-        .then(() => setProfileHint("Genetics / DEXA saved to clinical profile"))
-        .catch(() => null);
+      await patientsApi.putClinicalProfile(patientId, {
+        body_comp: bodyComp,
+        genetics: {
+          variants: variantDict,
+          ...(Object.keys(patientGenotype).length
+            ? { patient_genotype: patientGenotype }
+            : {}),
+        },
+      });
+      setProfileHint("Genetics / DEXA saved to clinical profile");
       const payload: Record<string, unknown> = {
         patient_id: patientId,
         age: chronoAge,

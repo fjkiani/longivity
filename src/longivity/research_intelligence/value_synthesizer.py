@@ -194,10 +194,17 @@ Return JSON:
         evidence_tier = synthesized.get("evidence_tier", "Unknown")
         confidence = synthesized.get("overall_confidence", 0.5)
         
+        helpful_tiers = {"MR_VALIDATED", "RCT", "Supported", "STRONG", "TIER_1_STRONG"}
+        consider_tiers = {"MR_PROXY", "OBSERVATIONAL", "Consider", "MODERATE", "TIER_2_MODERATE"}
         if persona == "patient":
+            help_label = (
+                "helpful" if evidence_tier in helpful_tiers
+                else "potentially helpful" if evidence_tier in consider_tiers
+                else "uncertain"
+            )
             return {
                 "executive_summary": f"Based on analysis of {len(mechanisms)} mechanisms, the evidence strength is {evidence_tier}.",
-                "will_this_help": f"The evidence suggests this may be {'helpful' if evidence_tier == 'Supported' else 'potentially helpful' if evidence_tier == 'Consider' else 'uncertain'}.",
+                "will_this_help": f"The evidence suggests this may be {help_label}.",
                 "is_it_safe": "Please discuss safety with your doctor before making any decisions.",
                 "action_items": [
                     "Discuss these findings with your doctor",
@@ -207,9 +214,14 @@ Return JSON:
                 "confidence": confidence
             }
         elif persona == "doctor":
+            rec_label = (
+                "strong consideration" if evidence_tier in helpful_tiers
+                else "consideration" if evidence_tier in consider_tiers
+                else "limited evidence"
+            )
             return {
                 "executive_summary": f"Analysis identified {len(mechanisms)} mechanisms with {evidence_tier} evidence tier.",
-                "clinical_recommendation": f"Evidence tier {evidence_tier} suggests {'strong consideration' if evidence_tier == 'Supported' else 'consideration' if evidence_tier == 'Consider' else 'limited evidence'}.",
+                "clinical_recommendation": f"Evidence tier {evidence_tier} suggests {rec_label}.",
                 "evidence_quality": f"Confidence level: {confidence:.0%}",
                 "safety_considerations": "Review toxicity and interaction data before prescribing.",
                 "next_steps": [

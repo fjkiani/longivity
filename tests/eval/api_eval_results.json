@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-11-28T14:14:17.230845+00:00",
-  "total_tests": 33,
-  "passed": 33,
+  "timestamp": "2026-11-28T15:11:05.010931+00:00",
+  "total_tests": 35,
+  "passed": 35,
   "failed": 0,
   "pass_rate_pct": 100.0,
   "ci_threshold_pct": 95.0,
@@ -160,7 +160,7 @@
     {
       "test": "Mediterranean diet score >= 0.30",
       "passed": true,
-      "actual": "0.347",
+      "actual": "0.346",
       "expected": ">= 0.30"
     },
     {
@@ -188,12 +188,6 @@
       "expected": "MR_VALIDATED"
     },
     {
-      "test": "metformin tier=RCT",
-      "passed": true,
-      "actual": "RCT",
-      "expected": "RCT"
-    },
-    {
       "test": "berberine tier=RCT",
       "passed": true,
       "actual": "RCT",
@@ -204,6 +198,24 @@
       "passed": true,
       "actual": "RCT",
       "expected": "RCT"
+    },
+    {
+      "test": "metformin tier=RCT",
+      "passed": true,
+      "actual": "RCT",
+      "expected": "RCT"
+    },
+    {
+      "test": "metformin MR is_proxy",
+      "passed": true,
+      "actual": "True",
+      "expected": true
+    },
+    {
+      "test": "metformin not MR_VALIDATED",
+      "passed": true,
+      "actual": "RCT",
+      "expected": "!= MR_VALIDATED"
     }
   ]
 }

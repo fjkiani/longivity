@@ -135,7 +135,15 @@ class LongevityEvidenceService:
             "confidence": result.get("confidence", 0.0),
             "fallback": bool(result.get("fallback", False)) if papers else True,
             "cached": False,
-            "synthesis_title": result.get("synthesis_title") or "Synthesis",
+            "synthesis_title": (
+                result.get("synthesis_title")
+                or (
+                    "PubMed Abstract Digest (No LLM)"
+                    if result.get("abstract_digest")
+                    or evidence_tier == "NON_SYNTHESIZED"
+                    else "Evidence brief"
+                )
+            ),
             "abstract_digest": bool(result.get("abstract_digest")),
         }
         if papers:
@@ -528,8 +536,8 @@ def _map_research_question_result(raw: dict) -> dict:
         or re.match(r"^found\s+\d+\s+papers\.?$", summary_text, re.I) is not None
         or len(summary_text) < 40
     )
-    synthesis_title = "Synthesis"
     abstract_digest = False
+    synthesis_title = "Evidence brief"
     if is_placeholder and papers:
         # Deterministic grounded abstract summary (no LLM) — not a scored evidence tier
         lines = []
@@ -550,6 +558,8 @@ def _map_research_question_result(raw: dict) -> dict:
         confidence = 0.0
     else:
         summary = summary_text
+        if evidence_tier == "NON_SYNTHESIZED":
+            synthesis_title = "PubMed Abstract Digest (No LLM)"
 
     return {
         "synthesis": summary,
