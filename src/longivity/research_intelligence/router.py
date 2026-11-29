@@ -102,6 +102,10 @@ async def health() -> Dict[str, Any]:
         "llm_available": bool(llm.is_available()),
         "default_llm_provider": (os.environ.get("DEFAULT_LLM_PROVIDER") or "").strip() or "auto",
         "openrouter_model": (os.environ.get("OPENROUTER_MODEL") or "").strip() or None,
+        "google_model": (
+            (os.environ.get("GOOGLE_MODEL") or os.environ.get("GEMINI_MODEL") or "").strip()
+            or None
+        ),
     }
 
 

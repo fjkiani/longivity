@@ -3,7 +3,8 @@ from .llm_abstract import (
     LLMResponse,
     OpenRouterLLMProvider,
     XaiGrokLLMProvider,
-    GroqLLMProvider,   # backward-compat alias for OpenRouterLLMProvider
+    GoogleGemmaLLMProvider,
+    GroqLLMProvider,  # backward-compat alias for OpenRouterLLMProvider
     get_llm_provider,
 )
 
@@ -12,6 +13,7 @@ __all__ = [
     "LLMResponse",
     "OpenRouterLLMProvider",
     "XaiGrokLLMProvider",
+    "GoogleGemmaLLMProvider",
     "GroqLLMProvider",
     "get_llm_provider",
 ]
