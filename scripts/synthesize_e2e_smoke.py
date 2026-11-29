@@ -6,9 +6,12 @@ Runs against live OPENROUTER / xAI keys from .env. Never prints keys.
 Mark as integration: invoke manually or under RUN_LLM_E2E=1.
 
 Usage:
-  python3 scripts/synthesize_e2e_smoke.py              # both providers
+  python3 scripts/synthesize_e2e_smoke.py              # openrouter + xai
   python3 scripts/synthesize_e2e_smoke.py openrouter   # one provider
   python3 scripts/synthesize_e2e_smoke.py xai
+  python3 scripts/synthesize_e2e_smoke.py google       # Google Gemma / Gemini
+  python3 scripts/synthesize_e2e_smoke.py gemma
+  python3 scripts/synthesize_e2e_smoke.py gemini
   python3 scripts/synthesize_e2e_smoke.py default      # honor .env DEFAULT_LLM_PROVIDER (no force)
 """
 
@@ -63,6 +66,8 @@ async def _run_one(provider_name: str) -> int:
         get_llm_provider,
         LLMProvider,
         OpenRouterLLMProvider,
+        GoogleGemmaLLMProvider,
+        XaiGrokLLMProvider,
     )
     from longivity.research_intelligence.value_synthesizer import ValueSynthesizer
     from longivity.research_intelligence.synthesis_engine import (
@@ -76,7 +81,21 @@ async def _run_one(provider_name: str) -> int:
     if provider_name == "default":
         llm = get_llm_provider()
         env_pref = (os.environ.get("DEFAULT_LLM_PROVIDER") or "").strip().lower()
-        if env_pref in {"openrouter", "groq", "cohere", "openai", ""} and not isinstance(
+        if env_pref in {"google", "gemma", "gemini"}:
+            if not isinstance(llm, GoogleGemmaLLMProvider):
+                print(
+                    f"FAIL: default expected GoogleGemmaLLMProvider "
+                    f"(DEFAULT_LLM_PROVIDER={env_pref!r}) got {_provider_label(llm)}"
+                )
+                return 1
+        elif env_pref in {"xai", "grok"}:
+            if not isinstance(llm, XaiGrokLLMProvider):
+                print(
+                    f"FAIL: default expected XaiGrokLLMProvider "
+                    f"(DEFAULT_LLM_PROVIDER={env_pref!r}) got {_provider_label(llm)}"
+                )
+                return 1
+        elif env_pref in {"openrouter", "groq", "cohere", "openai", ""} and not isinstance(
             llm, OpenRouterLLMProvider
         ):
             print(
@@ -221,7 +240,15 @@ def main() -> int:
     else:
         targets = []
         for a in args:
-            if a in {"openrouter", "xai", "grok", "default"}:
+            if a in {
+                "openrouter",
+                "xai",
+                "grok",
+                "google",
+                "gemma",
+                "gemini",
+                "default",
+            }:
                 targets.append(a)
             else:
                 print(f"FAIL: unknown provider {a!r}")
