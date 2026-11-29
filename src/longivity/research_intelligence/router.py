@@ -87,12 +87,21 @@ class LegacyResearchRequest(BaseModel):
 @router.get("/health")
 async def health() -> Dict[str, Any]:
     """Health check — confirms orchestrator is available."""
+    import os
+
+    from .llm_provider.llm_abstract import get_llm_provider
+
     o = _get_orch()
+    llm = get_llm_provider()
     return {
         "ok": True,
         "available": o.is_available(),
         "version": "2.0.0",
         "features": ["moat_analysis", "confidence_scorer", "value_synthesis", "persona_routing"],
+        "llm_provider": type(llm).__name__,
+        "llm_available": bool(llm.is_available()),
+        "default_llm_provider": (os.environ.get("DEFAULT_LLM_PROVIDER") or "").strip() or "auto",
+        "openrouter_model": (os.environ.get("OPENROUTER_MODEL") or "").strip() or None,
     }
 
 

@@ -9,6 +9,7 @@ Usage:
   python3 scripts/synthesize_e2e_smoke.py              # both providers
   python3 scripts/synthesize_e2e_smoke.py openrouter   # one provider
   python3 scripts/synthesize_e2e_smoke.py xai
+  python3 scripts/synthesize_e2e_smoke.py default      # honor .env DEFAULT_LLM_PROVIDER (no force)
 """
 
 from __future__ import annotations
@@ -39,9 +40,16 @@ def _provider_label(provider: object) -> str:
     return type(provider).__name__
 
 
+def _looks_like_fallback_summary(summary: str) -> bool:
+    """Deterministic ValueSynthesizer._fallback_insights patient template."""
+    s = (summary or "").strip()
+    return s.startswith("Based on analysis of ") and "mechanisms, the evidence strength is" in s
+
+
 async def _run_one(provider_name: str) -> int:
-    # Force selection for this pass; clear cached availability flags.
-    os.environ["DEFAULT_LLM_PROVIDER"] = provider_name
+    # Force selection unless "default" — honor env DEFAULT_LLM_PROVIDER / auto.
+    if provider_name != "default":
+        os.environ["DEFAULT_LLM_PROVIDER"] = provider_name
 
     # Ensure package import path
     root = Path(__file__).resolve().parents[1]
@@ -54,6 +62,7 @@ async def _run_one(provider_name: str) -> int:
     from longivity.research_intelligence.llm_provider.llm_abstract import (
         get_llm_provider,
         LLMProvider,
+        OpenRouterLLMProvider,
     )
     from longivity.research_intelligence.value_synthesizer import ValueSynthesizer
     from longivity.research_intelligence.synthesis_engine import (
@@ -64,8 +73,20 @@ async def _run_one(provider_name: str) -> int:
     if hasattr(ees, "LLM_AVAILABLE"):
         ees.LLM_AVAILABLE = None
 
-    preferred = LLMProvider(provider_name if provider_name != "grok" else "grok")
-    llm = get_llm_provider(provider=preferred)
+    if provider_name == "default":
+        llm = get_llm_provider()
+        env_pref = (os.environ.get("DEFAULT_LLM_PROVIDER") or "").strip().lower()
+        if env_pref in {"openrouter", "groq", "cohere", "openai", ""} and not isinstance(
+            llm, OpenRouterLLMProvider
+        ):
+            print(
+                f"FAIL: default expected OpenRouterLLMProvider "
+                f"(DEFAULT_LLM_PROVIDER={env_pref!r}) got {_provider_label(llm)}"
+            )
+            return 1
+    else:
+        preferred = LLMProvider(provider_name if provider_name != "grok" else "grok")
+        llm = get_llm_provider(provider=preferred)
     if not llm.is_available():
         print(f"FAIL: {provider_name} key missing / provider unavailable")
         return 1
@@ -111,6 +132,12 @@ async def _run_one(provider_name: str) -> int:
     summary = (insights.get("executive_summary") or insights.get("what_this_means") or "")
     if not summary or len(str(summary).strip()) < 8:
         print(f"FAIL: {provider_name} ValueSynthesizer empty insights keys={list(insights.keys())}")
+        return 1
+    if _looks_like_fallback_summary(str(summary)):
+        print(
+            f"FAIL: {provider_name} ValueSynthesizer returned deterministic fallback "
+            f"template (LLM path not live): {str(summary)[:120]!r}"
+        )
         return 1
     print(
         f"OK: {provider_name} ValueSynthesizer "
@@ -194,7 +221,7 @@ def main() -> int:
     else:
         targets = []
         for a in args:
-            if a in {"openrouter", "xai", "grok"}:
+            if a in {"openrouter", "xai", "grok", "default"}:
                 targets.append(a)
             else:
                 print(f"FAIL: unknown provider {a!r}")
