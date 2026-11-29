@@ -40,16 +40,25 @@ class ResearchSynthesisEngine:
         self.llm_provider = None
         if _resolve_llm_available():
             try:
-                # Use LLM abstraction layer (defaults to Cohere)
-                provider_str = os.getenv("DEFAULT_LLM_PROVIDER", LLMProvider.OPENROUTER.value)
-                try:
-                    provider_enum = LLMProvider(provider_str.lower())
-                except ValueError:
-                    provider_enum = LLMProvider.OPENROUTER
-                
+                # Agnostic factory: DEFAULT_LLM_PROVIDER=openrouter|xai|grok; unset = auto
+                provider_str = (os.getenv("DEFAULT_LLM_PROVIDER") or "").strip().lower()
+                provider_enum: Optional[LLMProvider] = None
+                if provider_str:
+                    try:
+                        provider_enum = LLMProvider(provider_str)
+                    except ValueError:
+                        logger.warning(
+                            "Unknown DEFAULT_LLM_PROVIDER=%r — falling back to auto",
+                            provider_str,
+                        )
+                        provider_enum = None
+
                 self.llm_provider = get_llm_provider(provider=provider_enum)
                 if not self.llm_provider.is_available():
-                    logger.error(f"Selected LLM provider {provider_str} is not available.")
+                    logger.error(
+                        "Selected LLM provider %s is not available.",
+                        provider_str or "auto",
+                    )
                     self.llm_provider = None
             except Exception as e:
                 logger.warning(f"LLM provider not available: {e}")
