@@ -10,7 +10,7 @@ import json
 import re
 import logging
 
-from .llm_provider.llm_abstract import get_llm_provider, LLMProvider
+from .llm_provider.llm_abstract import get_llm_provider
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,8 @@ class ValueSynthesizer:
     
     def __init__(self):
         try:
-            self.llm = get_llm_provider(provider=LLMProvider.OPENROUTER)
+            # Agnostic: DEFAULT_LLM_PROVIDER=openrouter|xai|grok, else auto
+            self.llm = get_llm_provider()
             self.llm_available = self.llm and self.llm.is_available()
         except Exception as e:
             logger.warning(f"LLM provider not available for value synthesis: {e}")

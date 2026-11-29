@@ -43,7 +43,7 @@ class LLMProvider(str, Enum):
 
 _OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 _XAI_BASE_URL = "https://api.x.ai/v1"
-_DEFAULT_OPENROUTER_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
+_DEFAULT_OPENROUTER_MODEL = "baidu/ernie-5.5-flash-preview:free"
 _DEFAULT_XAI_MODEL = "grok-3-mini"
 _DEFAULT_TEMPERATURE = 0.2
 
