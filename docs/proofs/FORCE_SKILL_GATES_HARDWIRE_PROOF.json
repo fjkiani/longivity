@@ -1,0 +1,89 @@
+{
+  "generated_at_utc": "2026-12-06T12:46:13.089781+00:00",
+  "hardwire_surfaces": [
+    {
+      "needle_found": true,
+      "path": "/agent/repos/longivity/AGENTS.md",
+      "present": true,
+      "required_needle": "FORCE SKILL GATES",
+      "status": "PASS",
+      "surface": "AGENTS.md"
+    },
+    {
+      "needle_found": true,
+      "path": "/agent/repos/longivity/.cursor/rules/doctrine/FORCE_SKILL_GATES_DEFAULT.mdc",
+      "present": true,
+      "required_needle": "alwaysApply: true",
+      "status": "PASS",
+      "surface": "FORCE_SKILL_GATES_DEFAULT.mdc"
+    },
+    {
+      "needle_found": true,
+      "path": "/agent/repos/longivity/.cursor/skills/force-skill-gates-armed/SKILL.md",
+      "present": true,
+      "required_needle": "force-skill-gates-armed",
+      "status": "PASS",
+      "surface": "force-skill-gates-armed/SKILL.md"
+    },
+    {
+      "needle_found": true,
+      "path": "/agent/repos/longivity/.cursor/skills/force-skill-gates-armed/scripts/arm_default_gates.py",
+      "present": true,
+      "required_needle": "skills_armed_v1",
+      "status": "PASS",
+      "surface": "arm_default_gates.py"
+    },
+    {
+      "needle_found": true,
+      "path": "/agent/repos/longivity/.github/workflows/skill_gates.yml",
+      "present": true,
+      "required_needle": "arm_default_gates.py",
+      "status": "PASS",
+      "surface": "ci_skill_gates.yml"
+    },
+    {
+      "needle_found": true,
+      "path": "/agent/repos/longivity/.cursorrules",
+      "present": true,
+      "required_needle": "AGENT HARDWIRE: FORCE SKILL GATES",
+      "status": "PASS",
+      "surface": ".cursorrules"
+    }
+  ],
+  "overall_verdict": "PASS",
+  "path_a_armed": {
+    "blockers": [],
+    "exit_code": 0,
+    "expected": {
+      "exit_code": 0,
+      "verdict": "ARMED"
+    },
+    "out_exists": true,
+    "pass": true,
+    "receipt_sha256": "ffd1f11fa65a5f4637dd76c778ce875734766afdb3133f70955e2937747d8e46",
+    "stderr": "",
+    "stdout": "{\n  \"out\": \"/agent/repos/longivity/docs/proofs/SKILLS_ARMED.json\",\n  \"verdict\": \"ARMED\",\n  \"blockers\": []\n}",
+    "verdict": "ARMED"
+  },
+  "path_b_not_armed": {
+    "blocker_matched": true,
+    "blockers": [
+      "MISSING_SKILL_MD:delivery-claim-verifier"
+    ],
+    "exit_code": 1,
+    "expected": {
+      "blocker": "MISSING_SKILL_MD:delivery-claim-verifier",
+      "exit_code": 1,
+      "verdict": "NOT_ARMED"
+    },
+    "out_exists": true,
+    "pass": true,
+    "receipt_sha256": "4c228ab452b96711af49babce0e3f3e6c566adfa4e63e2a0c58b8171ad35c1a5",
+    "sabotage": "exclusive: deleted delivery-claim-verifier/SKILL.md in isolated skills root (--skills-root + --exclusive-skills-root)",
+    "stderr": "",
+    "stdout": "{\n  \"out\": \"/agent/repos/longivity/docs/proofs/SKILLS_ARMED_SABOTAGE.json\",\n  \"verdict\": \"NOT_ARMED\",\n  \"blockers\": [\n    \"MISSING_SKILL_MD:delivery-claim-verifier\"\n  ]\n}",
+    "verdict": "NOT_ARMED"
+  },
+  "repo": "/agent/repos/longivity",
+  "schema_version": "force_skill_gates_hardwire_proof_v1"
+}
